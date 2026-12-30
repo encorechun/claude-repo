@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>岩芯：创作时看见地下</title>
+<style>
+:root{--air:#d3dadb;--paper:#e9ecea;--ink:#25292a;--soft:#586163;--line:#b9c2c2;--rock:#3b3e42;--fill:#4f8a80;--core:208px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.65 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) var(--core);overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:1px solid var(--line);border-radius:4px;padding:4px 12px}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* 模拟的工作区 */
+#work{display:grid;grid-template-rows:minmax(0,1fr) auto;height:100dvh;min-width:0}
+#desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-height:0}
+#log{overflow-y:auto;padding:28px 24px;display:flex;flex-direction:column;gap:18px;border-right:1px solid var(--line)}
+.turn p{margin:0;max-width:34em}
+.turn .ai{color:var(--soft)}
+.turn.old{opacity:.78}
+#nudge{border-top:1px solid var(--line);padding-top:14px}
+#nudge p{margin:0 0 8px}
+#nudge button{margin-right:8px}
+#stage{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;padding:20px;gap:14px}
+#form{overflow:visible;width:min(100%,58vh);min-height:0;flex:0 1 auto}
+#form path{fill:none;stroke:var(--ink);stroke-width:.7}
+input[type=range]{accent-color:var(--ink)}
+#local{display:flex;gap:12px;align-items:center}
+#bar{display:flex;gap:12px;align-items:center;padding:12px 24px;border-top:1px solid var(--line);flex-wrap:wrap}
+#bar input{flex:1;min-width:90px;accent-color:var(--ink)}
+#bar span{color:var(--soft);font-size:13px;white-space:nowrap}
+#play{min-width:68px}
+/* 岩芯小窗 */
+#core{position:relative;height:100dvh;background:var(--air);border-left:1px solid var(--ink);user-select:none}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+.hit{position:absolute;left:0;width:100%;border:0;border-radius:0;padding:0}
+.hit:hover,.hit:focus-visible{outline:1.5px solid var(--ink);outline-offset:-1px}
+#foot{position:absolute;inset:auto 0 0;height:40px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;background:var(--rock);color:#e4e8e7;font-size:13px}
+#foot button{border-color:#7d8488;padding:1px 10px}
+#foot button:hover{border-color:#fff}
+#foot :focus-visible{outline-color:#fff}
+#tip,#fillbox{position:fixed;right:calc(var(--core) + 12px);width:min(290px,calc(100vw - var(--core) - 24px));background:#fff;border:1px solid var(--ink);border-radius:4px;padding:12px 14px;font-size:13px;z-index:5}
+#tip{pointer-events:none}
+#tip b,#fillbox b{font-size:14px}
+#tip dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:8px 0 0}
+#tip dt{color:var(--soft)}#tip dd{margin:0;font-variant-numeric:tabular-nums}
+#tip p{margin:8px 0 0;color:var(--soft)}
+#fillbox{bottom:12px}
+#fillbox p{margin:6px 0 10px;color:var(--soft)}
+#fillbox button{display:block;width:100%;text-align:left;margin-bottom:10px}
+#fillbox form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#fillbox input{width:58px;border:1px solid var(--line);border-radius:3px;padding:3px 5px}
+#fillbox form button{width:auto;margin:0}
+#fillnote:empty{display:none}
+@media(max-width:760px){:root{--core:128px}#desk{grid-template-columns:1fr;grid-template-rows:38% 1fr}#stage{grid-row:1;padding:8px}#form{width:min(70%,26vh)}#log{border:0;border-top:1px solid var(--line);padding:16px}#bar{padding:10px 12px;gap:8px}#foot{padding:0 6px}#pname{display:none}}
+</style>
+</head>
+<body>
+<main id="work">
+  <div id="desk">
+    <section id="log" aria-label="模拟的对话"></section>
+    <section id="stage">
+      <svg id="form" viewBox="-100 -100 200 200" role="img" aria-label="正在生成的形态"></svg>
+      <label id="local" hidden>褶皱 <input id="fold" type="range" min="0" max="0.3" step="0.005"></label>
+    </section>
+  </div>
+  <div id="bar">
+    <button id="play">播放</button>
+    <button id="speed" aria-label="播放速度">1×</button>
+    <input id="seek" type="range" min="0" value="0" step="1" aria-label="跳到某一轮">
+    <span id="count"></span><span>模拟数据</span>
+  </div>
+</main>
+<aside id="core" aria-label="项目岩芯">
+  <canvas id="cv"></canvas><div id="hits"></div>
+  <div id="foot"><span id="pname">气味形态</span><button id="fillbtn" aria-expanded="false">回填</button></div>
+</aside>
+<div id="tip" role="status" hidden></div>
+<div id="fillbox" hidden>
+  <b>在 AI 之外省下的电</b>
+  <p>回填看得出是回填，挖过的地方不会复原。</p>
+  <button id="dry">这次衣服晾干，没用烘干机</button>
+  <form id="off">关掉 <input id="w" type="number" min="1" max="5000" value="10" required aria-label="瓦数"> W 的电器
+    <input id="h" type="number" min="0.5" max="24" step="0.5" value="5" required aria-label="小时"> 小时 <button>记下</button></form>
+  <p id="fillnote" role="status"></p>
+</div>
+<script>
+'use strict';
+/* ---------- 能耗模型（依据与局限见 README） ---------- */
+// Wh / 百万 token。第三方估算，Anthropic 没有公布过能耗数据。
+const RATE={input_tokens:390,cache_creation_input_tokens:490,cache_read_input_tokens:39,output_tokens:1950};
+const SPREAD=15;          // 两份公开估算的会话中位数相差约 15 倍，用作区间上端
+const DEPTH_WH=2150;      // 地下全深 = 一次烘干衣服 2.15 kWh，固定比例，不自动缩放
+const lowWh=u=>Object.keys(RATE).reduce((s,k)=>s+(u[k]||0)*RATE[k]/1e6,0);
+
+/* ---------- 模拟数据：usage 字段名与 Claude Code 记录一致 ---------- */
+// [用户说, AI 做了什么, 模型大小 1-3, 新输入k, 写缓存k, 读缓存k, 输出k, [褶皱,起伏,断裂], 选项]
+const RAW=[
+['做一个根据气味生成形态的小工具。','搭好页面，画出第一个轮廓。',3,3,12,40,5.2,[.02,.05,0]],
+['让形态更有机一点。','给轮廓加入低频起伏。',2,1,4,46,1.6,[.03,.14,0]],
+['加一些折叠。','新增褶皱参数，重写轮廓函数。',2,1,5,62,2.4,[.09,.14,0]],
+['把木质调和柑橘调区分开。','为两种香调分别设定参数。',2,1,4,70,1.9,[.1,.17,0]],
+['线条再细密一些。','增加等高线的数量。',1,1,2,38,.7,[.1,.17,0]],
+['这一版不错，整理一下代码。','拆分文件，合并重复函数。',2,1,6,96,2.8,[.1,.17,0]],
+['试试断裂的效果。','加入断裂算法，并生成对比。',3,2,9,130,4.6,[.1,.17,.12]],
+['断裂再强烈一点。','提高断裂幅度，重算轮廓。',3,1,5,118,2.9,[.1,.17,.26]],
+['太碎了，退回第 6 版。','恢复第 6 版。',1,1,1,44,.3,[.1,.17,0],{drop:[6,7]}],
+['褶皱再深一点。','褶皱从 0.10 调到 0.14。',2,1,2,84,.6,[.14,.17,0]],
+['再深一点点。','褶皱从 0.14 调到 0.16。',2,1,2,87,.6,[.16,.17,0],{nudge:1}],
+['有点过了，浅一点。','褶皱从 0.16 调到 0.15。',2,1,2,90,.6,[.15,.17,0],{tweak:1}],
+['嗯，再浅一点。','褶皱从 0.15 调到 0.13。',2,1,2,93,.6,[.13,.17,0],{tweak:1}],
+['整个界面重新设计一遍。','重写布局和样式。',3,2,14,190,6.8,[.13,.17,0]],
+['换成深色试试。','改写配色并逐页检查。',3,1,6,170,3.4,[.13,.17,0]],
+['还是之前的界面好，退回去。','恢复重新设计之前的界面。',1,1,1,52,.3,[.13,.17,0],{drop:[13,14]}],
+['加一个导出图片的按钮。','新增 PNG 导出。',2,1,4,104,1.7,[.13,.17,0]],
+['手机上看有点挤。','调整窄屏布局。',2,1,3,108,1.3,[.13,.17,0]],
+['花香调也加进来。','新增一组香调参数。',2,1,4,115,1.8,[.13,.24,0]],
+['写个简单的说明。','写好说明文件。',1,1,2,60,.9,[.13,.24,0]],
+].map(([ask,ans,model,i,cw,cr,o,form,opt={}],id)=>({id,ask,ans,model,form,...opt,
+  usage:{input_tokens:i*650,cache_creation_input_tokens:cw*650,cache_read_input_tokens:cr*650,output_tokens:o*650}}));
+
+/* ---------- 状态：画面全部由它推导，所以可以任意跳转 ---------- */
+const $=id=>document.getElementById(id), calm=matchMedia('(prefers-reduced-motion: reduce)');
+let turns=RAW.slice(), done=0, prog=0, phase='idle', t=0, playing=false, speed=1;
+let slider=null, nudgeOff=false, fills=[], drops=[], loose={}, W=0, H=0, last=0, layout=[];
+const cur=()=>phase==='gen'?turns[done]:null;
+const genMs=x=>2200+x.usage.output_tokens*.9;
+const idleMs=()=>nudging()?7000:1700;
+const nudging=()=>slider===null&&!nudgeOff&&phase==='idle'&&done>0&&!!turns[done-1].nudge;
+const abandoned=()=>new Set(turns.slice(0,done).flatMap(x=>x.drop||[]));
+const mined=()=>turns.slice(0,done).reduce((s,x)=>s+lowWh(x.usage),0)+(cur()?lowWh(cur().usage)*prog:0);
+
+/* ---------- 绘制 ---------- */
+const PAL=['#a9815a','#7d6a5c','#b79a72','#8b5e4a','#6f7470','#9c8f7c','#5f554f'];
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let q=Math.imul(s^s>>>15,1|s);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
+const cv=$('cv'),g=cv.getContext('2d');
+const edge=(x,s)=>Math.sin(x*.045+s)*1.6+Math.sin(x*.13+s*2.3)*.8;
+const horizon=()=>Math.round((H-40)*.56);
+const undergroundPx=()=>H-62-horizon();
+const reread=u=>Math.max(1,Math.round(u.cache_read_input_tokens/2.5e4));
+const thick=u=>Math.sqrt(u.input_tokens+u.output_tokens+u.cache_creation_input_tokens)*.2;
+
+function computeLayout(){
+  const n=done+(cur()?1:0), arr=[];
+  for(let i=0;i<n;i++){
+    const x=turns[i], age=n-1-i, squeeze=.6+.4*Math.exp(-age/5), k=i===done?prog:1;
+    arr.push({x,fresh:thick(x.usage)*squeeze*k,lines:reread(x.usage),lh:2.4*squeeze*k});
+  }
+  const total=arr.reduce((s,a)=>s+a.fresh+a.lines*a.lh,0), room=horizon()*.86, fit=Math.min(1,room/total||1);
+  let y=horizon();
+  for(const a of arr){a.fresh*=fit;a.lh*=fit;a.h=a.fresh+a.lines*a.lh;a.bot=y;y-=a.h;a.top=y}
+  return arr;
+}
+function band(top,bot,s1,s2){
+  g.beginPath();g.moveTo(0,bot+edge(0,s1));
+  for(let x=0;x<W;x+=6)g.lineTo(x,bot+edge(x,s1));
+  g.lineTo(W,bot+edge(W,s1));for(let x=W;x>0;x-=6)g.lineTo(x,top+edge(x,s2));g.lineTo(0,top+edge(0,s2));
+  g.closePath();
+}
+function draw(){
+  layout=computeLayout();
+  g.clearRect(0,0,W,H);
+  const hz=horizon();
+  for(const a of layout){
+    const {x}=a,r=rng(x.id*97+5),L=loose[x.id]||0,base=PAL[x.id%PAL.length];
+    const flat=x===layout[0].x?0:1; // 第一层贴着地平线
+    g.save();
+    band(a.top,a.bot+1,flat?x.id-1:0,x.id);g.globalAlpha=1-.45*L;g.fillStyle=base;g.fill();g.clip();
+    // 颗粒：模型越大越粗
+    const size=[0,1.1,2,3.4][x.model],num=Math.min(420,W*a.fresh/(size*size*5));
+    for(let i=0;i<num;i++){const px=r()*W,py=a.top+r()*a.fresh,d=r();g.globalAlpha=.16+.2*r();g.fillStyle=d<.5?'#1f1a17':'#f3e9d8';g.fillRect(px,py,size*(.6+r()*.8),size*.7)}
+    // 重复读取的上下文：层底的细纹
+    g.globalAlpha=.4;g.strokeStyle='#1f1a17';g.lineWidth=.8;
+    for(let i=0;i<a.lines;i++){const y=a.bot-(i+.5)*a.lh;g.beginPath();for(let q=0;q<=W;q+=8)g.lineTo(q,y+edge(q,x.id-1)*.7);g.stroke()}
+    // 放弃的版本：疏松多孔
+    if(L){const r2=rng(x.id*31+9),m=W*a.h/70;g.fillStyle='#d3dadb';g.globalAlpha=.9;
+      for(let i=0;i<m;i++){const px=r2()*W,py=a.top+r2()*a.h,s=(1+r2()*2.6)*L;g.beginPath();g.ellipse(px,py,s*1.4,s*.8,0,0,7);g.fill()}}
+    g.restore();
+  }
+  // 地下
+  const D=undergroundPx(),lo=mined(),pxOf=wh=>Math.min(1,wh/DEPTH_WH)*D;
+  g.fillStyle='#3b3e42';g.fillRect(0,hz,W,D+62);
+  const rr=rng(42);g.fillStyle='#fff';
+  for(let i=0;i<W*D/60;i++){g.globalAlpha=.03+.06*rr();g.fillRect(rr()*W,hz+rr()*D,2+rr()*7,1)}
+  g.globalAlpha=1;
+  const a=pxOf(lo),b=pxOf(lo*SPREAD),m=14,cell=3,fl=pxOf(fills.reduce((s,f)=>s+f,0));
+  // 回填先填确定的空腔（自下而上），再向下填入不确定的部分；不会超过挖掉的量
+  const fillTop=a-Math.min(fl,a),fillBot=a+Math.min(Math.max(0,fl-a),b-a);
+  const rv=rng(7);
+  for(let y=0;y<D;y+=cell){
+    for(let x=m;x<W-m;x+=cell){
+      const v=rv(),wob=edge(x,3)*1.3,yy=y+wob;
+      if(x<m+4+edge(y*2,1)*2||x>W-m-4-edge(y*2,4)*2)continue;
+      const dens=yy<a?1:yy<b?.72*Math.pow(1-(yy-a)/(b-a),1.25):0;
+      if(v<dens){g.fillStyle=fl>0&&yy>=fillTop&&yy<fillBot?(v*97%1<.3?'#3f756c':'#4f8a80'):'#d3dadb';g.fillRect(x,hz+y,cell,Math.min(cell,D-y))}
+    }
+  }
+  g.fillStyle='#25292a';g.fillRect(0,hz-.75,W,1.5);
+  g.fillStyle='#3b3e42';g.fillRect(0,H-62,W,22);
+  g.fillStyle='#c3cacb';g.font='11px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';g.textAlign='center';
+  g.fillText(W<160?'底 = 烘一次衣服':'挖到底 = 烘干一次衣服',W/2,H-47);
+  // 落下的颗粒
+  g.fillStyle=cur()?PAL[cur().id%PAL.length]:'#000';
+  for(const p of drops){g.globalAlpha=.85;g.fillRect(p.x,p.y,p.s,p.s)}
+  g.globalAlpha=1;
+}
+function drawForm(){
+  let f=turns.length&&(done||cur())?(done?turns[done-1].form:[0,.03,0]).slice():[0,.03,0];
+  if(cur())f=f.map((v,i)=>v+(cur().form[i]-v)*prog);
+  if(slider!==null)f[0]=slider;
+  let s='';
+  for(let k=1;k<=16;k++){const R=k*4,w=k/16;let p='';
+    for(let i=0;i<=240;i++){const a=i/240*Math.PI*2;
+      let r=R*(1+f[1]*(Math.sin(a*2+k*.12)+.6*Math.sin(a*3-1))*w+f[0]*Math.sin(a*11+k*.22)*w);
+      if(f[2])r*=1+f[2]*(Math.sin(a*5+.4)>.55?w:0);
+      p+=(i?'L':'M')+(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2)}
+    s+=`<path d="${p}"/>`}
+  $('form').innerHTML=s;
+}
+
+/* ---------- 界面 ---------- */
+let uiKey='';
+function ui(){
+  const key=[done,phase,turns.length,slider!==null,nudgeOff].join();
+  $('play').textContent=playing?'暂停':done>=turns.length?'重播':'播放';
+  if(key===uiKey)return;uiKey=key;
+  const gone=abandoned(),log=$('log');log.textContent='';
+  if(!done&&!cur()){const p=document.createElement('p');p.style.margin=0;p.textContent='按播放，回放一次约 20 轮的创作。看左边的对话就好，岩芯留在余光里。';log.append(p)}
+  turns.slice(0,done+(cur()?1:0)).forEach((x,i)=>{
+    const d=document.createElement('div');d.className='turn'+(gone.has(x.id)?' old':'');
+    const p=document.createElement('p');p.textContent=x.ask;
+    const q=document.createElement('p');q.className='ai';q.textContent=i===done?'生成中…':x.ans;d.append(p,q);log.append(d)});
+  if(nudging()){const d=document.createElement('div');d.id='nudge';
+    const p=document.createElement('p');p.textContent='这两轮都在调褶皱。要不要做成滑杆，自己拖？';
+    const y=document.createElement('button');y.textContent='做成滑杆';y.onclick=()=>{slider=turns[done-1].form[0];$('fold').value=slider;turns=turns.filter((v,i)=>i<done||!v.tweak);$('seek').max=turns.length;refresh()};
+    const n=document.createElement('button');n.textContent='不用';n.onclick=()=>{nudgeOff=true;refresh()};
+    d.append(p,y,n);log.append(d)}
+  log.scrollTop=log.scrollHeight;
+  $('local').hidden=slider===null;$('seek').value=done;
+  $('count').textContent=`${done} / ${turns.length} 轮`;
+  syncHits();
+}
+function syncHits(){
+  const box=$('hits'),rows=layout.filter(a=>a.x!==cur()),need=rows.length+1;
+  while(box.children.length>need)box.lastChild.remove();
+  while(box.children.length<need){const b=document.createElement('button');b.className='hit';
+    b.onmouseenter=b.onfocus=()=>showTip(b);b.onmouseleave=b.onblur=()=>$('tip').hidden=true;b.onclick=()=>showTip(b);box.append(b)}
+  [...box.children].forEach((b,i)=>{const a=rows[i],top=a?a.top:horizon(),h=a?Math.max(4,a.h):undergroundPx();
+    b.style.top=top+'px';b.style.height=h+'px';b.dataset.i=a?turns.indexOf(a.x):'u';b.setAttribute('aria-label',a?`第 ${a.x.id+1} 轮：${a.x.ask}`:'地下：被取用的能源')});
+}
+const wh=v=>v>=1000?(v/1000).toFixed(2)+' kWh':v>=10?Math.round(v)+' Wh':v.toFixed(1)+' Wh';
+const k=v=>v>=1000?+(v/1000).toFixed(1)+'k':v;
+function showTip(b){
+  const tip=$('tip');tip.textContent='';const title=document.createElement('b');tip.append(title);
+  const dl=document.createElement('dl'),row=(a,c)=>{const x=document.createElement('dt'),y=document.createElement('dd');x.textContent=a;y.textContent=c;dl.append(x,y)};
+  let note='';
+  if(b.dataset.i==='u'){const lo=mined(),f=fills.reduce((s,v)=>s+v,0);title.textContent='到现在取用的电';row('估算区间',`${wh(lo)} – ${wh(lo*SPREAD)}`);if(f)row('你省下的电',wh(f));note=(lo*SPREAD>DEPTH_WH?'上限已经超出画面底部。':'')+'边缘模糊，是因为没有公开的实测数据，公开估算之间差距很大。'}
+  else{const x=turns[b.dataset.i];if(!x)return;const u=x.usage,lo=lowWh(u);title.textContent=x.ask;
+    row('新写入',k(u.input_tokens+u.cache_creation_input_tokens)+' tokens');row('生成',k(u.output_tokens)+' tokens');row('重复读取',k(u.cache_read_input_tokens)+' tokens');row('能耗',`${wh(lo)} – ${wh(lo*SPREAD)}`);
+    if(abandoned().has(x.id))note='这一版后来没有采用，但它帮你做了决定。'}
+  tip.append(dl);if(note){const p=document.createElement('p');p.textContent=note;tip.append(p)}
+  tip.hidden=false;const r=b.getBoundingClientRect();
+  tip.style.top=Math.max(8,Math.min(innerHeight-tip.offsetHeight-8,r.top+r.height/2-tip.offsetHeight/2))+'px';
+}
+function refresh(){draw();drawForm();ui();syncHits()}
+
+/* ---------- 时间 ---------- */
+function start(){if(done>=turns.length)return;phase='gen';t=0;prog=0}
+function finish(){done++;phase='idle';t=0;prog=0}
+function tick(now){
+  const dt=Math.min(50,now-last)*speed;last=now;let dirty=false;
+  if(playing){
+    t+=dt;dirty=true;
+    if(phase==='gen'){prog=Math.min(1,t/genMs(cur()));if(prog>=1)finish()}
+    else if(done>=turns.length)playing=false;
+    else if(t>(done?idleMs():300))start();
+    if(phase==='gen'&&!calm.matches){
+      const rate=Math.sqrt(cur().usage.output_tokens)/60;
+      for(let i=0;i<4;i++)if(Math.random()<rate*dt/16/4&&drops.length<160)drops.push({x:Math.random()*W,y:-4,v:.12+Math.random()*.08,s:[0,1.4,2.2,3.2][cur().model]});
+    }
+  }
+  if(drops.length&&playing){const top=layout.length?layout[layout.length-1].top:horizon();drops=drops.filter(p=>(p.y+=p.v*dt)<top);dirty=true}
+  const gone=abandoned();
+  for(const x of turns){const goal=gone.has(x.id)?1:0,v=loose[x.id]||0;if(v!==goal){loose[x.id]=calm.matches?goal:goal?Math.min(1,v+dt/3500):0;dirty=true}}
+  if(dirty){draw();if(phase==='gen'||uiKey.split(',')[0]!=done)drawForm();ui();if(phase==='gen')syncHits()}
+  requestAnimationFrame(tick);
+}
+function reset(){turns=RAW.slice();done=0;prog=0;phase='idle';t=0;slider=null;nudgeOff=false;fills=[];drops=[];loose={};$('seek').max=turns.length;$('fillnote').textContent=''}
+$('play').onclick=()=>{if(!playing&&done>=turns.length)reset();playing=!playing;refresh()};
+$('speed').onclick=e=>{speed={1:4,4:12,12:1}[speed];e.target.textContent=speed+'×'};
+$('seek').oninput=e=>{done=+e.target.value;phase='idle';prog=0;t=0;drops=[];loose={};for(const i of abandoned())loose[i]=1;$('tip').hidden=true;refresh()};
+$('fold').oninput=e=>{slider=+e.target.value;drawForm()};
+const toggleFill=v=>{$('fillbox').hidden=!v;$('fillbtn').setAttribute('aria-expanded',v)};
+$('fillbtn').onclick=()=>toggleFill($('fillbox').hidden);
+addEventListener('keydown',e=>{if(e.key==='Escape'){toggleFill(false);$('tip').hidden=true}});
+function addFill(v){
+  fills.push(v);const sum=fills.reduce((s,f)=>s+f,0),hi=mined()*SPREAD;
+  $('fillnote').textContent=sum>hi?`记下了 ${wh(v)}。它比这个项目到现在的用电上限还多，多出的部分不会存起来。`:`记下了 ${wh(v)}。`;draw();
+}
+$('dry').onclick=()=>addFill(DEPTH_WH);
+$('off').onsubmit=e=>{e.preventDefault();addFill($('w').value*$('h').value)};
+function resize(){const r=$('core').getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);uiKey='';refresh()}
+addEventListener('resize',resize);
+$('seek').max=turns.length;resize();requestAnimationFrame(n=>{last=n;tick(n)});
+</script>
+</body>
+</html>
