@@ -134,14 +134,16 @@ const abandoned=()=>new Set(turns.slice(0,done).flatMap(x=>x.drop||[]));
 const mined=()=>turns.slice(0,done).reduce((s,x)=>s+lowWh(x.usage),0)+(cur()?lowWh(cur().usage)*prog:0);
 
 /* ---------- 绘制 ---------- */
-const PAL=['#a9815a','#7d6a5c','#b79a72','#8b5e4a','#6f7470','#9c8f7c','#5f554f'];
+const STOPS=[[118,84,64],[158,112,76],[184,150,108],[160,142,118],[122,118,108],[142,104,80]];
+const PAL=RAW.map((_,i)=>{const p=i/(RAW.length-1)*(STOPS.length-1),k=Math.min(STOPS.length-2,p|0),f=p-k,d=[1,.9,1.06,.84,1.02][i%5];
+  return `rgb(${STOPS[k].map((v,c)=>Math.round((v+(STOPS[k+1][c]-v)*f)*d))})`});
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let q=Math.imul(s^s>>>15,1|s);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
 const cv=$('cv'),g=cv.getContext('2d');
 const edge=(x,s)=>Math.sin(x*.045+s)*1.6+Math.sin(x*.13+s*2.3)*.8;
 const horizon=()=>Math.round((H-40)*.56);
 const undergroundPx=()=>H-62-horizon();
 const reread=u=>Math.max(1,Math.round(u.cache_read_input_tokens/2.5e4));
-const thick=u=>Math.sqrt(u.input_tokens+u.output_tokens+u.cache_creation_input_tokens)*.2;
+const thick=u=>Math.pow(u.input_tokens+u.output_tokens+u.cache_creation_input_tokens,.75)*.034;
 
 function computeLayout(){
   const n=done+(cur()?1:0), arr=[];
@@ -176,8 +178,9 @@ function draw(){
     g.globalAlpha=.4;g.strokeStyle='#1f1a17';g.lineWidth=.8;
     for(let i=0;i<a.lines;i++){const y=a.bot-(i+.5)*a.lh;g.beginPath();for(let q=0;q<=W;q+=8)g.lineTo(q,y+edge(q,x.id-1)*.7);g.stroke()}
     // 放弃的版本：疏松多孔
-    if(L){const r2=rng(x.id*31+9),m=W*a.h/70;g.fillStyle='#d3dadb';g.globalAlpha=.9;
-      for(let i=0;i<m;i++){const px=r2()*W,py=a.top+r2()*a.h,s=(1+r2()*2.6)*L;g.beginPath();g.ellipse(px,py,s*1.4,s*.8,0,0,7);g.fill()}}
+    if(L){const r2=rng(x.id*31+9),m=W*a.h/95;g.fillStyle='#d3dadb';
+      for(let i=0;i<m;i++){const px=r2()*W,py=a.top+r2()*a.h,w=(3+r2()*r2()*16)*L,q=(.5+r2()*.9)*L;g.globalAlpha=.55+.4*r2();g.beginPath();g.ellipse(px,py,w,q,(r2()-.5)*.16,0,7);g.fill()}}
+    g.globalAlpha=.45;g.strokeStyle='#2a211c';g.lineWidth=.7;g.beginPath();for(let q=0;q<=W;q+=6)g.lineTo(q,a.top+.5+edge(q,x.id));g.stroke();
     g.restore();
   }
   // 地下
@@ -186,25 +189,28 @@ function draw(){
   const rr=rng(42);g.fillStyle='#fff';
   for(let i=0;i<W*D/60;i++){g.globalAlpha=.03+.06*rr();g.fillRect(rr()*W,hz+rr()*D,2+rr()*7,1)}
   g.globalAlpha=1;
-  const a=pxOf(lo),b=pxOf(lo*SPREAD),m=14,cell=3,fl=pxOf(fills.reduce((s,f)=>s+f,0));
+  const a=pxOf(lo),b=pxOf(lo*SPREAD),m=12,fl=pxOf(fills.reduce((s,f)=>s+f,0));
   // 回填先填确定的空腔（自下而上），再向下填入不确定的部分；不会超过挖掉的量
   const fillTop=a-Math.min(fl,a),fillBot=a+Math.min(Math.max(0,fl-a),b-a);
-  const rv=rng(7);
-  for(let y=0;y<D;y+=cell){
-    for(let x=m;x<W-m;x+=cell){
-      const v=rv(),wob=edge(x,3)*1.3,yy=y+wob;
-      if(x<m+4+edge(y*2,1)*2||x>W-m-4-edge(y*2,4)*2)continue;
-      const dens=yy<a?1:yy<b?.72*Math.pow(1-(yy-a)/(b-a),1.25):0;
-      if(v<dens){g.fillStyle=fl>0&&yy>=fillTop&&yy<fillBot?(v*97%1<.3?'#3f756c':'#4f8a80'):'#d3dadb';g.fillRect(x,hz+y,cell,Math.min(cell,D-y))}
-    }
-  }
+  // 采石坑：最里面是确定挖掉的，向外一圈圈等深线淡入岩石，表示估算的不确定
+  const N=9,pit=i=>{const d=i?a+(b-a)*Math.pow(i/N,1.35):a,top=(W/2-m)*(1-.012*i),n=48;
+    g.beginPath();g.moveTo(W/2-top,hz);
+    for(let j=0;j<=n;j++){const u=j/n*2-1,flat=1-Math.pow(Math.abs(u),i?3.2:7);
+      g.lineTo(W/2+u*top,hz+Math.max(0,d*flat*(1+.05*Math.sin(u*5+1.3)+.035*Math.sin(u*11+i*.35))/1.085))}
+    g.closePath()};
+  const bands=(color,line)=>{for(let i=N;i>=1;i--){pit(i);g.globalAlpha=.085;g.fillStyle=color;g.fill();g.globalAlpha=.5*Math.pow(1-i/(N+1),1.2);g.strokeStyle=line;g.lineWidth=.8;g.stroke()}
+    pit(0);g.globalAlpha=1;g.fillStyle=color;g.fill()};
+  if(a>.3){g.save();g.beginPath();g.rect(0,hz,W,D);g.clip();bands('#d3dadb','#d3dadb');
+    if(fl>0){g.beginPath();g.rect(0,hz+fillTop,W,fillBot-fillTop);g.clip();
+      g.globalAlpha=1;pit(N);g.fillStyle='#3b3e42';g.fill();bands('#5a9c90','#8cc4b9')}
+    g.restore();g.globalAlpha=1}
   g.fillStyle='#25292a';g.fillRect(0,hz-.75,W,1.5);
   g.fillStyle='#3b3e42';g.fillRect(0,H-62,W,22);
   g.fillStyle='#c3cacb';g.font='11px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';g.textAlign='center';
   g.fillText(W<160?'底 = 烘一次衣服':'挖到底 = 烘干一次衣服',W/2,H-47);
   // 落下的颗粒
   g.fillStyle=cur()?PAL[cur().id%PAL.length]:'#000';
-  for(const p of drops){g.globalAlpha=.85;g.fillRect(p.x,p.y,p.s,p.s)}
+  for(const p of drops){g.globalAlpha=.6;g.fillRect(p.x,p.y,p.s,p.s)}
   g.globalAlpha=1;
 }
 function drawForm(){
@@ -278,8 +284,8 @@ function tick(now){
     else if(done>=turns.length)playing=false;
     else if(t>(done?idleMs():300))start();
     if(phase==='gen'&&!calm.matches){
-      const rate=Math.sqrt(cur().usage.output_tokens)/60;
-      for(let i=0;i<4;i++)if(Math.random()<rate*dt/16/4&&drops.length<160)drops.push({x:Math.random()*W,y:-4,v:.12+Math.random()*.08,s:[0,1.4,2.2,3.2][cur().model]});
+      const rate=Math.sqrt(cur().usage.output_tokens)/110;
+      for(let i=0;i<4;i++)if(Math.random()<rate*dt/16/4&&drops.length<160)drops.push({x:Math.random()*W,y:-4,v:.12+Math.random()*.08,s:[0,1.2,1.8,2.6][cur().model]});
     }
   }
   if(drops.length&&playing){const top=layout.length?layout[layout.length-1].top:horizon();drops=drops.filter(p=>(p.y+=p.v*dt)<top);dirty=true}
