@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>岩芯：创作时看见地下</title>
+<title>矿雀：创作时看见地下</title>
 <style>
-:root{--air:#d3dadb;--paper:#e9ecea;--ink:#25292a;--soft:#586163;--line:#b9c2c2;--rock:#3b3e42;--fill:#4f8a80;--core:208px}
+:root{--paper:#fcfcfb;--ink:#121212;--soft:#5c5c5c;--line:#c9c9c7;--yellow:#f7c600;--core:264px}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -21,9 +21,6 @@ button:hover{border-color:var(--ink)}
 .turn p{margin:0;max-width:34em}
 .turn .ai{color:var(--soft)}
 .turn.old{opacity:.78}
-#nudge{border-top:1px solid var(--line);padding-top:14px}
-#nudge p{margin:0 0 8px}
-#nudge button{margin-right:8px}
 #stage{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;padding:20px;gap:14px}
 #form{overflow:visible;width:min(100%,58vh);min-height:0;flex:0 1 auto}
 #form path{fill:none;stroke:var(--ink);stroke-width:.7}
@@ -34,14 +31,14 @@ input[type=range]{accent-color:var(--ink)}
 #bar span{color:var(--soft);font-size:13px;white-space:nowrap}
 #play{min-width:68px}
 /* 岩芯小窗 */
-#core{position:relative;height:100dvh;background:var(--air);border-left:1px solid var(--ink);user-select:none}
-#cv{position:absolute;inset:0;width:100%;height:100%}
-.hit{position:absolute;left:0;width:100%;border:0;border-radius:0;padding:0}
+#core{position:relative;height:100dvh;background:var(--paper);border-left:1px solid var(--ink);user-select:none}
+#cv,#fx{position:absolute;inset:0;width:100%;height:100%}#cv{touch-action:pan-y;cursor:grab}#fx{pointer-events:none}
+#say{position:fixed;right:calc(var(--core) - 12px);width:min(250px,calc(100vw - var(--core) - 4px));background:var(--paper);border:1.5px solid var(--ink);padding:12px 14px;font-size:14px;z-index:4}
+#say p{margin:0 0 8px}#say button{margin-right:8px;font-size:13px}#say button:first-of-type{background:var(--yellow);border-color:var(--ink)}
+.hit{position:absolute;left:0;width:100%;border:0;border-radius:0;padding:0;pointer-events:none}
 .hit:hover,.hit:focus-visible{outline:1.5px solid var(--ink);outline-offset:-1px}
-#foot{position:absolute;inset:auto 0 0;height:40px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;background:var(--rock);color:#e4e8e7;font-size:13px}
-#foot button{border-color:#7d8488;padding:1px 10px}
-#foot button:hover{border-color:#fff}
-#foot :focus-visible{outline-color:#fff}
+#foot{position:absolute;inset:auto 0 0;height:40px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--ink);font-size:13px}
+#foot button{padding:1px 10px;border-color:var(--ink)}
 #tip,#fillbox{position:fixed;right:calc(var(--core) + 12px);width:min(290px,calc(100vw - var(--core) - 24px));background:#fff;border:1px solid var(--ink);border-radius:4px;padding:12px 14px;font-size:13px;z-index:5}
 #tip{pointer-events:none}
 #tip b,#fillbox b{font-size:14px}
@@ -55,7 +52,7 @@ input[type=range]{accent-color:var(--ink)}
 #fillbox input{width:58px;border:1px solid var(--line);border-radius:3px;padding:3px 5px}
 #fillbox form button{width:auto;margin:0}
 #fillnote:empty{display:none}
-@media(max-width:760px){:root{--core:128px}#desk{grid-template-columns:1fr;grid-template-rows:38% 1fr}#stage{grid-row:1;padding:8px}#form{width:min(70%,26vh)}#log{border:0;border-top:1px solid var(--line);padding:16px}#bar{padding:10px 12px;gap:8px}#foot{padding:0 6px}#pname{display:none}}
+@media(max-width:760px){:root{--core:172px}#desk{grid-template-columns:1fr;grid-template-rows:38% 1fr}#stage{grid-row:1;padding:8px}#form{width:min(70%,26vh)}#log{border:0;border-top:1px solid var(--line);padding:16px}#bar{padding:10px 12px;gap:8px}#foot{padding:0 6px}#pname{display:none}}
 </style>
 </head>
 <body>
@@ -75,9 +72,10 @@ input[type=range]{accent-color:var(--ink)}
   </div>
 </main>
 <aside id="core" aria-label="项目岩芯">
-  <canvas id="cv"></canvas><div id="hits"></div>
+  <canvas id="cv"></canvas><canvas id="fx"></canvas><div id="hits"></div>
   <div id="foot"><span id="pname">气味形态</span><button id="fillbtn" aria-expanded="false">回填</button></div>
 </aside>
+<div id="say" role="status" hidden></div>
 <div id="tip" role="status" hidden></div>
 <div id="fillbox" hidden>
   <b>在 AI 之外省下的电</b>
@@ -133,97 +131,198 @@ const nudging=()=>slider===null&&!nudgeOff&&phase==='idle'&&done>0&&!!turns[done
 const abandoned=()=>new Set(turns.slice(0,done).flatMap(x=>x.drop||[]));
 const mined=()=>turns.slice(0,done).reduce((s,x)=>s+lowWh(x.usage),0)+(cur()?lowWh(cur().usage)*prog:0);
 
-/* ---------- 绘制 ---------- */
-const STOPS=[[118,84,64],[158,112,76],[184,150,108],[160,142,118],[122,118,108],[142,104,80]];
-const PAL=RAW.map((_,i)=>{const p=i/(RAW.length-1)*(STOPS.length-1),k=Math.min(STOPS.length-2,p|0),f=p-k,d=[1,.9,1.06,.84,1.02][i%5];
-  return `rgb(${STOPS[k].map((v,c)=>Math.round((v+(STOPS[k+1][c]-v)*f)*d))})`});
+/* ---------- 轴测体块：所有几何都用逻辑单位，由画布统一缩放 ---------- */
+const INK='#121212',PAPER='#fcfcfb',SHADE='#eeeeec',YEL='#f7c600';
+const KIND=['new','add','add','add','tweak','tidy','new','tweak','revert','tweak','tweak','tweak','tweak','new','tidy','revert','add','tidy','add','tidy'];
+const KIND_NAME={new:'从头做或大改',add:'加功能',tweak:'微调',tidy:'整理',revert:'退回'};
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let q=Math.imul(s^s>>>15,1|s);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
-const cv=$('cv'),g=cv.getContext('2d');
-const edge=(x,s)=>Math.sin(x*.045+s)*1.6+Math.sin(x*.13+s*2.3)*.8;
-const horizon=()=>Math.round((H-40)*.56);
-const undergroundPx=()=>H-62-horizon();
+const cv=$('cv'),g=cv.getContext('2d'),fx=$('fx'),b2=fx.getContext('2d');
+const S3=153,ROCK=200,GAP=54,ROOM=225,LV=8;
+let yaw=Math.PI/4,q=1,VW=264,VH=700,hover=null,topZ=0,shapes=[],pitTop=[0,0];
+const CX=()=>VW/2, rockY=()=>VH-30-ROCK, baseY=()=>rockY()-GAP;
+// x 沿左侧面、y 沿右侧面（0–1），z 向上；(0,0) 是正对观者的棱
+const P=(x,y,z,oy)=>[CX()+(-x*Math.cos(yaw)+y*Math.sin(yaw))*S3,oy-(x*Math.sin(yaw)+y*Math.cos(yaw))*S3*.5-z];
+const F=(p,z,oy)=>P(Math.max(0,-p)/S3,Math.max(0,p)/S3,z,oy);
+const PS=[];for(let p=-S3;p<=S3;p+=S3/30)PS.push(Math.abs(p)<.01?0:p);
+const wave=(p,z,s)=>(5*Math.sin(p*.03+.6)+3*Math.sin(p*.071+2))*Math.min(1,z/70)+(s<0?0:Math.sin(p*.05+s*1.7)*1.1+Math.sin(p*.13+s*2.9)*.6);
+const poly=(pts,c=g)=>{c.beginPath();pts.forEach((v,i)=>i?c.lineTo(v[0],v[1]):c.moveTo(v[0],v[1]));c.closePath()};
 const reread=u=>Math.max(1,Math.round(u.cache_read_input_tokens/2.5e4));
-const thick=u=>Math.pow(u.input_tokens+u.output_tokens+u.cache_creation_input_tokens,.75)*.034;
+const thick=u=>Math.pow(u.input_tokens+u.output_tokens+u.cache_creation_input_tokens,.75)*.03;
+
+// 每层的墨线纹理只生成一次：线段 [p1,w1,p2,w2]，点 [p,w,r]，w 是层内相对高度
+const geo={};
+function texture(x){
+  if(geo[x.id])return geo[x.id];
+  const kind=KIND[x.id],T=Math.max(5,thick(x.usage)),r=rng(x.id*97+5),seg=[],dot=[],o=x.id*3.1;
+  if(kind==='new'){ // 等高线般的旋涡
+    const f=(p,w)=>2.2*Math.sin(p*.045+o)+1.8*Math.sin(w*.12+p*.03+o)+1.5*Math.sin(p*.075-w*.1)+1.1*Math.cos(w*.17-p*.021+o),c=2.6,lv=.62;
+    for(let p=-S3;p<S3;p+=c)for(let w=0;w<T;w+=c){
+      const v=[f(p,w),f(p+c,w),f(p+c,w+c),f(p,w+c)],X=[[p,w],[p+c,w],[p+c,w+c],[p,w+c]];
+      for(let l=Math.ceil(Math.min(...v)/lv)*lv;l<Math.max(...v);l+=lv){const e=[];
+        for(let i=0;i<4;i++){const j=(i+1)%4;if((v[i]<l)!==(v[j]<l)){const t=(l-v[i])/(v[j]-v[i]);e.push([X[i][0]+(X[j][0]-X[i][0])*t,X[i][1]+(X[j][1]-X[i][1])*t])}}
+        if(e.length>1)seg.push([e[0][0],e[0][1]/T,e[1][0],e[1][1]/T])}}
+  }else if(kind==='add'){ // 错动的柱状排线
+    let p=-S3,i=0;while(p<S3){const w=7+r()*11,cut=.3+r()*.4;
+      for(const [lo,hi] of [[0,cut],[cut,1]]){const up=(i++%2?1:-1)*(1.5+r()*3.5),h=(hi-lo)*T;
+        for(let y=-6;y<h+6;y+=3.2){const a=y/T+lo,b=(y+up)/T+lo;if(Math.min(a,b)>=lo&&Math.max(a,b)<=hi)seg.push([p+.8,a,p+w-.8,b])}}
+      seg.push([p,0,p+r()*3-1.5,1]);p+=w}
+  }else if(kind==='tidy'){ // 顺着一个方向流动的线
+    for(let p=-S3-20;p<S3+20;p+=2.7){let a=null;for(let w=0;w<=1.001;w+=.2){const b=[p+w*T*.8+5*Math.sin(w*2.4+p*.05+o),w];if(a)seg.push([...a,...b]);a=b}}
+  }else if(kind==='tweak'){for(let i=0;i<S3*2*T/7;i++)dot.push([(r()*2-1)*S3,r(),.42+r()*.35])}
+  return geo[x.id]={kind,seg,dot,T};
+}
 
 function computeLayout(){
-  const n=done+(cur()?1:0), arr=[];
-  for(let i=0;i<n;i++){
-    const x=turns[i], age=n-1-i, squeeze=.6+.4*Math.exp(-age/5), k=i===done?prog:1;
-    arr.push({x,fresh:thick(x.usage)*squeeze*k,lines:reread(x.usage),lh:2.4*squeeze*k});
-  }
-  const total=arr.reduce((s,a)=>s+a.fresh+a.lines*a.lh,0), room=horizon()*.86, fit=Math.min(1,room/total||1);
-  let y=horizon();
-  for(const a of arr){a.fresh*=fit;a.lh*=fit;a.h=a.fresh+a.lines*a.lh;a.bot=y;y-=a.h;a.top=y}
+  const n=done+(cur()?1:0),arr=[];
+  for(let i=0;i<n;i++){const x=turns[i],age=n-1-i,sq=(.6+.4*Math.exp(-age/5)),k=i===done?prog:1;
+    arr.push({x,h:(thick(x.usage)+(KIND[x.id]==='revert'?1:0)+reread(x.usage)*1.5)*sq*k,live:i===done})}
+  const total=arr.reduce((s,a)=>s+a.h,0),fit=Math.min(1,ROOM/total||1);let z=0;
+  for(const a of arr){a.h*=fit;a.z0=z;z+=a.h;a.z1=z;
+    const lift=a.live&&!calm.matches?20*Math.pow(1-prog,1.5):0;a.z0+=lift;a.z1+=lift;
+    const ym=v=>(baseY()-v)*q;a.top=ym(a.z1);a.bot=ym(a.z0)}
   return arr;
 }
-function band(top,bot,s1,s2){
-  g.beginPath();g.moveTo(0,bot+edge(0,s1));
-  for(let x=0;x<W;x+=6)g.lineTo(x,bot+edge(x,s1));
-  g.lineTo(W,bot+edge(W,s1));for(let x=W;x>0;x-=6)g.lineTo(x,top+edge(x,s2));g.lineTo(0,top+edge(0,s2));
-  g.closePath();
+const line=(z,s)=>PS.map(p=>F(p,z+wave(p,z,s),baseY()));
+function topFace(z,s){ // 顶面，画着正在做的那个形态
+  const front=line(z,s),bk=P(1,1,z,baseY());
+  poly([...front,bk]);g.fillStyle=PAPER;g.fill();g.lineWidth=1.1;g.strokeStyle=INK;g.stroke();
+  const f=formVec();g.save();g.clip();g.lineWidth=.55;
+  for(let k=1;k<=8;k++){g.beginPath();for(let i=0;i<=120;i++){const a=i/120*Math.PI*2,r=formR(f,a,k*2)*.0058,v=P(.52+r*Math.cos(a),.52+r*Math.sin(a),z,baseY());i?g.lineTo(...v):g.moveTo(...v)}g.stroke()}
+  g.restore();
+}
+function drawLayer(a){
+  const {x}=a,L=loose[x.id]||0,t=texture(x),lo=line(a.z0,a.live&&a.z0>a.base+.5?x.id-1:x.id-1),up=line(a.z1,x.id),pts=[...lo,...up.slice().reverse()];
+  if(a.h<.3)return;
+  shapes.push({x,pts});
+  g.save();poly(pts);g.clip();
+  g.fillStyle=PAPER;g.fillRect(0,0,CX(),VH);g.fillStyle=SHADE;g.fillRect(CX(),0,VW,VH);
+  const rr=Math.min(a.h*.45,reread(x.usage)*1.5),z=(p,w)=>{const A=a.z0+wave(p,a.z0,x.id-1),B=a.z1+wave(p,a.z1,x.id);return A+rr+(B-A-rr)*w};
+  const at=(p,w)=>F(Math.max(-S3,Math.min(S3,p)),z(p,w),baseY()),r=rng(x.id+77);
+  g.strokeStyle=g.fillStyle=INK;g.lineWidth=[0,.45,.7,1.05][x.model];g.globalAlpha=1;
+  if(t.kind==='revert')g.fillRect(0,0,VW,VH); // 退回：一道黑缝
+  g.beginPath();for(const s of t.seg){if(L&&r()<L*.72)continue;if(s[2]<-S3||s[0]>S3)continue;g.moveTo(...at(s[0],s[1]));g.lineTo(...at(s[2],s[3]))}g.stroke();
+  g.beginPath();for(const d of t.dot){if(L&&r()<L*.72)continue;const v=at(d[0],d[1]);g.moveTo(v[0]+d[2],v[1]);g.arc(v[0],v[1],d[2],0,7)}g.fill();
+  if(t.kind!=='revert'){g.lineWidth=.45;g.beginPath(); // 重复读取的上下文：层底细线
+    for(let i=0,n=reread(x.usage);i<n;i++)PS.forEach((p,j)=>{const v=F(p,a.z0+wave(p,a.z0,x.id-1)+(i+.6)*rr/n,baseY());j?g.lineTo(...v):g.moveTo(...v)});g.stroke()}
+  g.restore();
+  poly(pts);g.strokeStyle=INK;g.lineWidth=hover===x?2.6:.9;if(L>.5&&hover!==x)g.setLineDash([3,2.4]);g.stroke();g.setLineDash([]);
+  const c0=F(0,a.z0+wave(0,a.z0,x.id-1),baseY()),c1=F(0,a.z1+wave(0,a.z1,x.id),baseY());g.lineWidth=.9;g.beginPath();g.moveTo(...c0);g.lineTo(...c1);g.stroke();
+}
+
+/* 基岩：前角被一级级挖成台地 */
+const rk=rng(11),PEB=Array.from({length:460},()=>[(rk()*2-1)*S3,rk()*ROCK,.8+rk()*rk()*3.4,.6+rk()*1.1,(rk()-.5)*1.6]);
+const FOG=Array.from({length:10000},()=>[rk(),rk(),rk()*ROCK,rk()]);
+const cutAt=d=>.9-.085*Math.min(LV-1,Math.floor(d/(ROCK/LV)+1e-6));
+function drawRock(){
+  const oy=rockY()+ROCK, Z=d=>ROCK-d, px=wh=>Math.min(1,wh/DEPTH_WH)*ROCK;
+  const low=mined(),a=px(low),d=px(low*SPREAD),fill=Math.min(d,px(fills.reduce((s,f)=>s+f,0))),ft=d-fill;
+  const face=(p0,p1,z0,z1,c)=>{poly([F(p0,z0,oy),F(p1,z0,oy),F(p1,z1,oy),F(p0,z1,oy)]);g.fillStyle=c;g.fill()};
+  const quad=(pts,c,w=.7)=>{poly(pts);g.fillStyle=c;g.fill();if(w){g.strokeStyle=INK;g.lineWidth=w;g.stroke()}};
+  const floor=(s,dep,c=PAPER)=>quad([P(0,0,Z(dep),oy),P(s,0,Z(dep),oy),P(s,s,Z(dep),oy),P(0,s,Z(dep),oy)],c);
+  face(-S3,0,0,Z(d),INK);face(0,S3,0,Z(d),INK);
+  if(d>.2)floor(cutAt(Math.max(0,d-.01)),d);
+  const cuts=[...new Set([0,d,ft,...Array.from({length:LV},(_,i)=>i*ROCK/LV)])].filter(v=>v<=d).sort((m,n)=>n-m);
+  for(let i=0;i<cuts.length-1;i++){
+    const D1=cuts[i],D0=cuts[i+1],s=cutAt(D0),z1=Z(D0),z0=Z(D1);
+    if(D0>=ft-1e-6){ // 回填的土
+      face(-S3*s,0,z0,z1,PAPER);face(0,S3*s,z0,z1,SHADE);
+      if(Math.abs(D0-ft)<1e-6)floor(s,ft);
+    }else{ // 露出的坑壁，用竖线表示明暗
+      const L=[P(s,0,z0,oy),P(s,s,z0,oy),P(s,s,z1,oy),P(s,0,z1,oy)],R=[P(0,s,z0,oy),P(s,s,z0,oy),P(s,s,z1,oy),P(0,s,z1,oy)];
+      quad(L,PAPER);quad(R,SHADE);g.lineWidth=.45;g.beginPath();
+      for(let v=.02;v<s;v+=.022){g.moveTo(...P(s,v,z0,oy));g.lineTo(...P(s,v,z1,oy));if(Math.round(v/.022)%3===0){g.moveTo(...P(v,s,z0,oy));g.lineTo(...P(v,s,z1,oy))}}g.stroke();
+    }
+    face(-S3,-S3*s,z0-.8,z1,INK);face(S3*s,S3,z0-.8,z1,INK);
+    // 台地顶面
+    const s0=i+2<cuts.length||D0>0?(D0>0?cutAt(D0-.01):1):1;
+    if(D0===0||s0>s)quad([P(s,0,z1,oy),P(s0,0,z1,oy),P(s0,s0,z1,oy),P(0,s0,z1,oy),P(0,s,z1,oy),P(s,s,z1,oy)],PAPER);
+  }
+  if(d<=.2)quad([P(0,0,ROCK,oy),P(1,0,ROCK,oy),P(1,1,ROCK,oy),P(0,1,ROCK,oy)],PAPER);
+  // 砾石：岩石里是白的，回填土里只有轮廓
+  for(const [p,dep,rx,ry,ro] of PEB){const u=Math.abs(p)/S3,s=cutAt(dep),inPit=dep<d+2&&u<s+.03;
+    if(u>.975||dep>ROCK-2.5||dep<2.5||u<.02)continue;const soil=inPit&&dep>ft+2.5&&dep<d-2&&u<s-.03;if(inPit&&!soil)continue;
+    const v=F(p,Z(dep),oy);g.beginPath();g.ellipse(v[0],v[1],rx,ry,ro+(p<0?.45:-.45),0,7);
+    if(soil){g.lineWidth=.5;g.strokeStyle=INK;g.stroke()}else{g.fillStyle=PAPER;g.fill()}}
+  // 不确定：点越密，那里的岩石越可能还在
+  g.fillStyle=INK;g.beginPath();
+  for(const [x,y,dep,v] of FOG){if(dep<a||dep>ft)continue;const s=cutAt(dep);if(x>s||y>s)continue;
+    const t=(dep-a)/Math.max(1,d-a);if(v>.06+.94*t*t)continue;const c=P(x,y,Z(dep),oy);g.moveTo(c[0]+.55,c[1]);g.arc(c[0],c[1],.55,0,7)}
+  g.fill();
+  // 原来的棱线，以及上下轮廓
+  g.strokeStyle=INK;g.lineWidth=.8;
+  if(ft>.5){g.setLineDash([2.5,2.5]);g.beginPath();g.moveTo(...P(.9,0,ROCK,oy));g.lineTo(...P(0,0,ROCK,oy));g.lineTo(...P(0,.9,ROCK,oy));g.moveTo(...P(0,0,ROCK,oy));g.lineTo(...P(0,0,Z(ft),oy));g.stroke();g.setLineDash([])}
+  if(fill>.3){g.beginPath();g.moveTo(...P(0,0,Z(ft),oy));g.lineTo(...P(0,0,Z(d),oy));g.stroke();plants(cutAt(Math.max(0,ft)),Z(ft),oy,fill/ROCK)}
+  g.strokeStyle='#777';g.lineWidth=.7;g.beginPath();g.moveTo(...P(0,0,Z(d)-1,oy));g.lineTo(...P(0,0,0,oy));g.stroke();
+  // 标尺
+  const e=P(1,0,ROCK,oy);g.strokeStyle=INK;g.lineWidth=.7;g.beginPath();g.moveTo(e[0]-9,e[1]);g.lineTo(e[0]-9,e[1]+ROCK);
+  for(let i=0;i<=10;i++){g.moveTo(e[0]-9,e[1]+i*ROCK/10);g.lineTo(e[0]-(i%5?6:4),e[1]+i*ROCK/10)}g.stroke();
+  g.fillStyle=INK;g.font='10.5px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';g.textAlign='center';g.fillText('挖到底 = 烘干一次衣服',CX(),VH-9);
+  pitTop=P(.3,.3,Z(ft),oy);
+}
+function plants(s,z,oy,amount){
+  const r=rng(23),n=Math.round(5+amount*30),spots=Array.from({length:n},()=>[r()*s*.9+.03,r()*s*.9+.03,r()]).sort((a,b)=>b[0]+b[1]-a[0]-a[1]);
+  for(const [x,y,k] of spots){const c=P(x,y,z,oy),h=9+k*17,m=3+Math.floor(r()*4);g.strokeStyle=INK;g.fillStyle=PAPER;g.lineWidth=.6;
+    for(let i=0;i<m;i++){const lean=(i-(m-1)/2)*(4+r()*4),tip=[c[0]+lean*1.5,c[1]-h*(1-Math.abs(lean)*.02)],w=k>.6?2.6:.9;
+      g.beginPath();g.moveTo(c[0]-.6,c[1]);g.quadraticCurveTo(c[0]+lean*.4-w,c[1]-h*.6,...tip);g.quadraticCurveTo(c[0]+lean*.4+w,c[1]-h*.5,c[0]+.6,c[1]);g.fill();g.stroke()}}
 }
 function draw(){
-  layout=computeLayout();
-  g.clearRect(0,0,W,H);
-  const hz=horizon();
-  for(const a of layout){
-    const {x}=a,r=rng(x.id*97+5),L=loose[x.id]||0,base=PAL[x.id%PAL.length];
-    const flat=x===layout[0].x?0:1; // 第一层贴着地平线
-    g.save();
-    band(a.top,a.bot+1,flat?x.id-1:0,x.id);g.globalAlpha=1-.45*L;g.fillStyle=base;g.fill();g.clip();
-    // 颗粒：模型越大越粗
-    const size=[0,1.1,2,3.4][x.model],num=Math.min(420,W*a.fresh/(size*size*5));
-    for(let i=0;i<num;i++){const px=r()*W,py=a.top+r()*a.fresh,d=r();g.globalAlpha=.16+.2*r();g.fillStyle=d<.5?'#1f1a17':'#f3e9d8';g.fillRect(px,py,size*(.6+r()*.8),size*.7)}
-    // 重复读取的上下文：层底的细纹
-    g.globalAlpha=.4;g.strokeStyle='#1f1a17';g.lineWidth=.8;
-    for(let i=0;i<a.lines;i++){const y=a.bot-(i+.5)*a.lh;g.beginPath();for(let q=0;q<=W;q+=8)g.lineTo(q,y+edge(q,x.id-1)*.7);g.stroke()}
-    // 放弃的版本：疏松多孔
-    if(L){const r2=rng(x.id*31+9),m=W*a.h/95;g.fillStyle='#d3dadb';
-      for(let i=0;i<m;i++){const px=r2()*W,py=a.top+r2()*a.h,w=(3+r2()*r2()*16)*L,q=(.5+r2()*.9)*L;g.globalAlpha=.55+.4*r2();g.beginPath();g.ellipse(px,py,w,q,(r2()-.5)*.16,0,7);g.fill()}}
-    g.globalAlpha=.45;g.strokeStyle='#2a211c';g.lineWidth=.7;g.beginPath();for(let q=0;q<=W;q+=6)g.lineTo(q,a.top+.5+edge(q,x.id));g.stroke();
-    g.restore();
+  layout=computeLayout();shapes=[];
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);const d=devicePixelRatio||1;g.setTransform(d*q,0,0,d*q,0,0);g.lineJoin='round';
+  drawRock();
+  let z=0,id=-1;
+  if(!layout.length||layout[0].live)topFace(0,-1);
+  layout.forEach((a,i)=>{a.base=z;if(a.live&&i)topFace(z,id);drawLayer(a);z=a.z1;id=a.x.id});
+  if(layout.length&&layout[layout.length-1].h>=.3)topFace(z,id);
+  topZ=z;
+}
+
+/* ---------- 金丝雀：这个体块的 agent ---------- */
+const bird={x:0,y:0,dir:-1,air:0,flap:0,visit:0,look:0,ready:false};
+function perch(){return bird.visit>0?pitTop:P(.1,.7,topZ,baseY())}
+function moveBird(dt){
+  const flying=playing&&phase==='gen'&&!calm.matches,T=performance.now()/1000,p=perch();
+  if(bird.visit>0)bird.visit-=dt;
+  const to=flying&&bird.visit<=0?[CX()+Math.sin(T*.9)*74,Math.max(34,P(.5,.5,topZ,baseY())[1]-52)+Math.sin(T*1.7)*12]:p;
+  if(!bird.ready||calm.matches){[bird.x,bird.y]=p;bird.ready=true}
+  const k=1-Math.exp(-dt/(flying?420:260)),dx=(to[0]-bird.x)*k;bird.x+=dx;bird.y+=(to[1]-bird.y)*k;
+  if(Math.abs(dx)>.15)bird.dir=Math.sign(dx);
+  bird.air=flying&&bird.visit<=0||Math.hypot(to[0]-bird.x,to[1]-bird.y)>3?1:0;
+  if(!bird.air){bird.x=to[0];bird.y=to[1]}
+  bird.flap+=dt*.016;
+  bird.look=!bird.air&&!calm.matches&&T%7<1.1?1:0; // 停着时偶尔偏一下头
+}
+function drawFx(){
+  const d=devicePixelRatio||1;b2.setTransform(1,0,0,1,0,0);b2.clearRect(0,0,fx.width,fx.height);b2.setTransform(d*q,0,0,d*q,0,0);
+  b2.fillStyle=INK;b2.beginPath();for(const p of drops){b2.moveTo(p.x+p.s,p.y);b2.arc(p.x,p.y,p.s,0,7)}b2.fill();
+  b2.save();b2.translate(bird.x,bird.y);b2.scale(bird.dir*1.15,1.15);b2.lineJoin='round';
+  const parts=[],add=f=>{const p=new Path2D();f(p);parts.push(p)};
+  const lk=bird.look?-1.6:0;
+  if(bird.air){const w=Math.sin(bird.flap);
+    add(p=>{p.moveTo(-5,-1);p.lineTo(-17,-3);p.lineTo(-16,2);p.lineTo(-4,3)});
+    add(p=>{p.moveTo(-3,-1);p.quadraticCurveTo(-9,-10*w-2,-11,-17*w);p.quadraticCurveTo(1,-12*w,5,-1)});
+    add(p=>p.ellipse(0,0,8.5,4.6,-.12,0,7));add(p=>p.arc(8,-3,4,0,7));
+  }else{
+    add(p=>{p.moveTo(-5,-10);p.lineTo(-16,-2);p.lineTo(-13,.5);p.lineTo(-2,-5)});
+    add(p=>p.ellipse(0,-9,8,5.6,-.45,0,7));add(p=>p.arc(5+lk,-15.5,4.2,0,7));
   }
-  // 地下
-  const D=undergroundPx(),lo=mined(),pxOf=wh=>Math.min(1,wh/DEPTH_WH)*D;
-  g.fillStyle='#3b3e42';g.fillRect(0,hz,W,D+62);
-  const rr=rng(42);g.fillStyle='#fff';
-  for(let i=0;i<W*D/60;i++){g.globalAlpha=.03+.06*rr();g.fillRect(rr()*W,hz+rr()*D,2+rr()*7,1)}
-  g.globalAlpha=1;
-  const a=pxOf(lo),b=pxOf(lo*SPREAD),m=12,fl=pxOf(fills.reduce((s,f)=>s+f,0));
-  // 回填先填确定的空腔（自下而上），再向下填入不确定的部分；不会超过挖掉的量
-  const fillTop=a-Math.min(fl,a),fillBot=a+Math.min(Math.max(0,fl-a),b-a);
-  // 采石坑：最里面是确定挖掉的，向外一圈圈等深线淡入岩石，表示估算的不确定
-  const N=9,pit=i=>{const d=i?a+(b-a)*Math.pow(i/N,1.35):a,top=(W/2-m)*(1-.012*i),n=48;
-    g.beginPath();g.moveTo(W/2-top,hz);
-    for(let j=0;j<=n;j++){const u=j/n*2-1,flat=1-Math.pow(Math.abs(u),i?3.2:7);
-      g.lineTo(W/2+u*top,hz+Math.max(0,d*flat*(1+.05*Math.sin(u*5+1.3)+.035*Math.sin(u*11+i*.35))/1.085))}
-    g.closePath()};
-  const bands=(color,line)=>{for(let i=N;i>=1;i--){pit(i);g.globalAlpha=.085;g.fillStyle=color;g.fill();g.globalAlpha=.5*Math.pow(1-i/(N+1),1.2);g.strokeStyle=line;g.lineWidth=.8;g.stroke()}
-    pit(0);g.globalAlpha=1;g.fillStyle=color;g.fill()};
-  if(a>.3){g.save();g.beginPath();g.rect(0,hz,W,D);g.clip();bands('#d3dadb','#d3dadb');
-    if(fl>0){g.beginPath();g.rect(0,hz+fillTop,W,fillBot-fillTop);g.clip();
-      g.globalAlpha=1;pit(N);g.fillStyle='#3b3e42';g.fill();bands('#5a9c90','#8cc4b9')}
-    g.restore();g.globalAlpha=1}
-  g.fillStyle='#25292a';g.fillRect(0,hz-.75,W,1.5);
-  g.fillStyle='#3b3e42';g.fillRect(0,H-62,W,22);
-  g.fillStyle='#c3cacb';g.font='11px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';g.textAlign='center';
-  g.fillText(W<160?'底 = 烘一次衣服':'挖到底 = 烘干一次衣服',W/2,H-47);
-  // 落下的颗粒
-  g.fillStyle=cur()?PAL[cur().id%PAL.length]:'#000';
-  for(const p of drops){g.globalAlpha=.6;g.fillRect(p.x,p.y,p.s,p.s)}
-  g.globalAlpha=1;
+  b2.strokeStyle=INK;b2.lineWidth=1.9;
+  if(!bird.air){b2.lineWidth=1;b2.beginPath();b2.moveTo(-1,-4);b2.lineTo(-1,0);b2.lineTo(2,0);b2.moveTo(2,-4);b2.lineTo(2.4,0);b2.lineTo(5,0);b2.stroke();b2.lineWidth=1.9}
+  parts.forEach(p=>b2.stroke(p));b2.fillStyle=YEL;parts.forEach(p=>b2.fill(p));
+  b2.fillStyle=INK;const hx=bird.air?8:5+lk,hy=bird.air?-3:-15.5,s=bird.look?-1:1;
+  b2.beginPath();b2.moveTo(hx+3.6*s,hy-1.4);b2.lineTo(hx+7.6*s,hy+.3);b2.lineTo(hx+3.5*s,hy+1.7);b2.fill();b2.beginPath();b2.arc(hx+1.2*s,hy-1,.8,0,7);b2.fill();
+  if(!bird.air){b2.lineWidth=.8;b2.beginPath();b2.moveTo(3,-10.5);b2.quadraticCurveTo(-1,-5,-9,-5.5);b2.stroke()}
+  b2.restore();
+  const s2=$('say');if(!s2.hidden)s2.style.top=Math.max(8,bird.y*q-40)+'px';
+}
+const formR=(f,a,k)=>{const w=k/16;let r=k*4*(1+f[1]*(Math.sin(a*2+k*.12)+.6*Math.sin(a*3-1))*w+f[0]*Math.sin(a*11+k*.22)*w);return f[2]?r*(1+f[2]*(Math.sin(a*5+.4)>.55?w:0)):r};
+function formVec(){
+  let f=(done?turns[done-1].form:[0,.03,0]).slice();
+  if(cur())f=f.map((v,i)=>v+(cur().form[i]-v)*prog);
+  if(slider!==null)f[0]=slider;return f;
 }
 function drawForm(){
-  let f=turns.length&&(done||cur())?(done?turns[done-1].form:[0,.03,0]).slice():[0,.03,0];
-  if(cur())f=f.map((v,i)=>v+(cur().form[i]-v)*prog);
-  if(slider!==null)f[0]=slider;
-  let s='';
-  for(let k=1;k<=16;k++){const R=k*4,w=k/16;let p='';
-    for(let i=0;i<=240;i++){const a=i/240*Math.PI*2;
-      let r=R*(1+f[1]*(Math.sin(a*2+k*.12)+.6*Math.sin(a*3-1))*w+f[0]*Math.sin(a*11+k*.22)*w);
-      if(f[2])r*=1+f[2]*(Math.sin(a*5+.4)>.55?w:0);
-      p+=(i?'L':'M')+(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2)}
-    s+=`<path d="${p}"/>`}
+  const f=formVec();let s='';
+  for(let k=1;k<=16;k++){let p='';for(let i=0;i<=240;i++){const a=i/240*Math.PI*2,r=formR(f,a,k);p+=(i?'L':'M')+(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2)}s+=`<path d="${p}"/>`}
   $('form').innerHTML=s;
 }
 
@@ -234,16 +333,17 @@ function ui(){
   $('play').textContent=playing?'暂停':done>=turns.length?'重播':'播放';
   if(key===uiKey)return;uiKey=key;
   const gone=abandoned(),log=$('log');log.textContent='';
-  if(!done&&!cur()){const p=document.createElement('p');p.style.margin=0;p.textContent='按播放，回放一次约 20 轮的创作。看左边的对话就好，岩芯留在余光里。';log.append(p)}
+  if(!done&&!cur()){const p=document.createElement('p');p.style.margin=0;p.textContent='按播放，回放一次约 20 轮的创作。看左边的对话就好，右边的体块留在余光里。';log.append(p)}
   turns.slice(0,done+(cur()?1:0)).forEach((x,i)=>{
     const d=document.createElement('div');d.className='turn'+(gone.has(x.id)?' old':'');
     const p=document.createElement('p');p.textContent=x.ask;
     const q=document.createElement('p');q.className='ai';q.textContent=i===done?'生成中…':x.ans;d.append(p,q);log.append(d)});
-  if(nudging()){const d=document.createElement('div');d.id='nudge';
+  const say=$('say');say.textContent='';say.hidden=!nudging();
+  if(nudging()){
     const p=document.createElement('p');p.textContent='这两轮都在调褶皱。要不要做成滑杆，自己拖？';
     const y=document.createElement('button');y.textContent='做成滑杆';y.onclick=()=>{slider=turns[done-1].form[0];$('fold').value=slider;turns=turns.filter((v,i)=>i<done||!v.tweak);$('seek').max=turns.length;refresh()};
     const n=document.createElement('button');n.textContent='不用';n.onclick=()=>{nudgeOff=true;refresh()};
-    d.append(p,y,n);log.append(d)}
+    say.append(p,y,n)}
   log.scrollTop=log.scrollHeight;
   $('local').hidden=slider===null;$('seek').value=done;
   $('count').textContent=`${done} / ${turns.length} 轮`;
@@ -253,19 +353,30 @@ function syncHits(){
   const box=$('hits'),rows=layout.filter(a=>a.x!==cur()),need=rows.length+1;
   while(box.children.length>need)box.lastChild.remove();
   while(box.children.length<need){const b=document.createElement('button');b.className='hit';
-    b.onmouseenter=b.onfocus=()=>showTip(b);b.onmouseleave=b.onblur=()=>$('tip').hidden=true;b.onclick=()=>showTip(b);box.append(b)}
-  [...box.children].forEach((b,i)=>{const a=rows[i],top=a?a.top:horizon(),h=a?Math.max(4,a.h):undergroundPx();
+    b.onfocus=()=>point(b);b.onblur=()=>point(null);box.append(b)}
+  [...box.children].forEach((b,i)=>{const a=rows[i],top=a?a.top:rockY()*q,h=a?Math.max(4,a.bot-a.top):ROCK*q;
     b.style.top=top+'px';b.style.height=h+'px';b.dataset.i=a?turns.indexOf(a.x):'u';b.setAttribute('aria-label',a?`第 ${a.x.id+1} 轮：${a.x.ask}`:'地下：被取用的能源')});
 }
+function point(b){const x=b&&b.dataset.i!=='u'?turns[b.dataset.i]:null;if(x!==hover){hover=x;draw()}b?showTip(b):$('tip').hidden=true}
+let drag=null,over='';
+cv.onpointerdown=e=>{drag=[e.clientX,yaw];cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
+cv.onpointerleave=()=>{if(!drag){over='';point(null)}};
+cv.onpointermove=e=>{
+  if(drag&&Math.abs(e.clientX-drag[0])>3){yaw=Math.max(.61,Math.min(.96,drag[1]+(e.clientX-drag[0])*.005));bird.ready=false;draw();return}
+  const X=e.offsetX/q,Y=e.offsetY/q;g.save();g.setTransform(1,0,0,1,0,0);
+  let hit=null;for(const s of shapes){poly(s.pts);if(g.isPointInPath(X,Y))hit=s.x}g.restore();
+  const key=hit?String(turns.indexOf(hit)):Y>rockY()&&Y<VH-20&&Math.abs(X-CX())<110?'u':'';
+  if(key===over)return;over=key;point(key?[...$('hits').children].find(b=>b.dataset.i===key)||null:null)};
 const wh=v=>v>=1000?(v/1000).toFixed(2)+' kWh':v>=10?Math.round(v)+' Wh':v.toFixed(1)+' Wh';
 const k=v=>v>=1000?+(v/1000).toFixed(1)+'k':v;
 function showTip(b){
   const tip=$('tip');tip.textContent='';const title=document.createElement('b');tip.append(title);
   const dl=document.createElement('dl'),row=(a,c)=>{const x=document.createElement('dt'),y=document.createElement('dd');x.textContent=a;y.textContent=c;dl.append(x,y)};
   let note='';
-  if(b.dataset.i==='u'){const lo=mined(),f=fills.reduce((s,v)=>s+v,0);title.textContent='到现在取用的电';row('估算区间',`${wh(lo)} – ${wh(lo*SPREAD)}`);if(f)row('你省下的电',wh(f));note=(lo*SPREAD>DEPTH_WH?'上限已经超出画面底部。':'')+'边缘模糊，是因为没有公开的实测数据，公开估算之间差距很大。'}
+  if(b.dataset.i==='u'){const lo=mined(),f=fills.reduce((s,v)=>s+v,0);title.textContent='到现在取用的电';row('估算区间',`${wh(lo)} – ${wh(lo*SPREAD)}`);if(f)row('你省下的电',wh(f));note=(lo*SPREAD>DEPTH_WH?'上限已经超出画面底部。':'')+'坑里的点越密，那里的岩石越可能还在。没有公开的实测数据，估算之间差距很大。'}
   else{const x=turns[b.dataset.i];if(!x)return;const u=x.usage,lo=lowWh(u);title.textContent=x.ask;
-    row('新写入',k(u.input_tokens+u.cache_creation_input_tokens)+' tokens');row('生成',k(u.output_tokens)+' tokens');row('重复读取',k(u.cache_read_input_tokens)+' tokens');row('能耗',`${wh(lo)} – ${wh(lo*SPREAD)}`);
+    row('做了什么',KIND_NAME[KIND[x.id]]);row('新写入',k(u.input_tokens+u.cache_creation_input_tokens)+' tokens');row('生成',k(u.output_tokens)+' tokens');row('重复读取',k(u.cache_read_input_tokens)+' tokens');row('能耗',`${wh(lo)} – ${wh(lo*SPREAD)}`);
     if(abandoned().has(x.id))note='这一版后来没有采用，但它帮你做了决定。'}
   tip.append(dl);if(note){const p=document.createElement('p');p.textContent=note;tip.append(p)}
   tip.hidden=false;const r=b.getBoundingClientRect();
@@ -284,14 +395,16 @@ function tick(now){
     else if(done>=turns.length)playing=false;
     else if(t>(done?idleMs():300))start();
     if(phase==='gen'&&!calm.matches){
-      const rate=Math.sqrt(cur().usage.output_tokens)/110;
-      for(let i=0;i<4;i++)if(Math.random()<rate*dt/16/4&&drops.length<160)drops.push({x:Math.random()*W,y:-4,v:.12+Math.random()*.08,s:[0,1.2,1.8,2.6][cur().model]});
+      const rate=Math.sqrt(cur().usage.output_tokens)/150;
+      for(let i=0;i<4;i++)if(Math.random()<rate*dt/16/4&&drops.length<160){const v=P(Math.random(),Math.random(),0,0);drops.push({x:v[0],y:-4,to:v[1],v:.1+Math.random()*.05,s:[0,.7,1,1.4][cur().model]})};
     }
   }
-  if(drops.length&&playing){const top=layout.length?layout[layout.length-1].top:horizon();drops=drops.filter(p=>(p.y+=p.v*dt)<top);dirty=true}
+  if(drops.length&&playing){drops=drops.filter(p=>(p.y+=p.v*dt)<baseY()-topZ+p.to)}
   const gone=abandoned();
   for(const x of turns){const goal=gone.has(x.id)?1:0,v=loose[x.id]||0;if(v!==goal){loose[x.id]=calm.matches?goal:goal?Math.min(1,v+dt/3500):0;dirty=true}}
+  moveBird(Math.min(50,dt/speed));
   if(dirty){draw();if(phase==='gen'||uiKey.split(',')[0]!=done)drawForm();ui();if(phase==='gen')syncHits()}
+  drawFx();
   requestAnimationFrame(tick);
 }
 function reset(){turns=RAW.slice();done=0;prog=0;phase='idle';t=0;slider=null;nudgeOff=false;fills=[];drops=[];loose={};$('seek').max=turns.length;$('fillnote').textContent=''}
@@ -304,11 +417,11 @@ $('fillbtn').onclick=()=>toggleFill($('fillbox').hidden);
 addEventListener('keydown',e=>{if(e.key==='Escape'){toggleFill(false);$('tip').hidden=true}});
 function addFill(v){
   fills.push(v);const sum=fills.reduce((s,f)=>s+f,0),hi=mined()*SPREAD;
-  $('fillnote').textContent=sum>hi?`记下了 ${wh(v)}。它比这个项目到现在的用电上限还多，多出的部分不会存起来。`:`记下了 ${wh(v)}。`;draw();
+  $('fillnote').textContent=sum>hi?`记下了 ${wh(v)}。它比这个项目到现在的用电上限还多，多出的部分不会存起来。`:`记下了 ${wh(v)}。`;bird.visit=4500;draw();
 }
 $('dry').onclick=()=>addFill(DEPTH_WH);
 $('off').onsubmit=e=>{e.preventDefault();addFill($('w').value*$('h').value)};
-function resize(){const r=$('core').getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);uiKey='';refresh()}
+function resize(){const r=$('core').getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=fx.width=W*d;cv.height=fx.height=H*d;q=Math.min(W/264,(H-40)/715);VW=W/q;VH=(H-40)/q;bird.ready=false;uiKey='';refresh()}
 addEventListener('resize',resize);
 $('seek').max=turns.length;resize();requestAnimationFrame(n=>{last=n;tick(n)});
 </script>
