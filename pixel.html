@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>苔地：创作时看见燃料和水</title>
+<style>
+:root{--paper:#fcfcfb;--ink:#1f2f2b;--soft:#56625e;--line:#cfd4c8;--bg:#f3f5ec;--core:264px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.65 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) auto;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:1px solid var(--line);border-radius:4px;padding:4px 12px}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* 模拟的工作区 */
+#work{display:grid;grid-template-rows:minmax(0,1fr) auto;height:100dvh;min-width:0}
+#desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-height:0}
+#log{overflow-y:auto;padding:28px 24px;display:flex;flex-direction:column;gap:18px;border-right:1px solid var(--line)}
+.turn p{margin:0;max-width:34em}
+.turn .ai{color:var(--soft)}
+.turn.old{opacity:.78}
+#stage{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;padding:20px;gap:14px}
+#form{overflow:visible;width:min(100%,58vh);min-height:0;flex:0 1 auto}
+#form path{fill:none;stroke:var(--ink);stroke-width:.7}
+input[type=range]{accent-color:var(--ink)}
+#local{display:flex;gap:12px;align-items:center}
+#bar{display:flex;gap:12px;align-items:center;padding:12px 24px;border-top:1px solid var(--line);flex-wrap:wrap}
+#bar input{flex:1;min-width:90px;accent-color:var(--ink)}
+#bar span{color:var(--soft);font-size:13px;white-space:nowrap}
+#play{min-width:68px}
+/* 苔地小窗：画布只按设备像素的整数倍放大 */
+#side{align-self:end;max-height:100dvh;overflow-y:auto;padding:0 16px 16px 0}
+#core{width:var(--core);background:var(--bg);border:2px solid var(--ink);box-sizing:content-box}
+#cv{display:block;width:var(--core);image-rendering:pixelated}
+#say{margin:0;padding:0 12px 8px;min-height:50px;font-size:13px;line-height:1.55}
+#use{margin:0;padding:8px 12px;border-top:2px solid var(--ink);display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;font-size:13px;align-items:center}
+#use dt{display:flex;gap:7px;align-items:center}#use dt::before{content:"";width:10px;height:10px;background:var(--c);outline:1.5px solid var(--ink)}
+#use dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}#use dd+dd{font-weight:400;color:var(--soft);min-width:5.2em}
+#use{padding-bottom:2px}#est{margin:0;padding:0 12px 7px;font-size:12px;color:var(--soft)}
+#foot{display:flex;gap:6px;justify-content:space-between;padding:7px 10px;border-top:2px solid var(--ink);font-size:13px}
+#foot button{padding:1px 10px;border-color:var(--ink)}
+#fillbox{padding:8px 12px 10px;border-top:2px solid var(--ink);font-size:13px}
+#fillbox p{margin:0 0 7px;color:var(--soft);line-height:1.5}#fillbox>button{width:100%;text-align:left;margin-bottom:7px}
+#fillbox form{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#fillbox input{width:52px;border:1px solid var(--line);background:#fff;padding:1px 4px}#fillbox form button{padding:1px 9px}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#work{height:auto;min-height:0}#stage{display:none}#desk{grid-template-columns:1fr}#side{padding:8px;justify-self:center}#log{border:0;padding:14px}#bar{padding:8px 12px;gap:8px}}
+</style>
+</head>
+<body>
+<main id="work">
+  <div id="desk">
+    <section id="log" aria-label="模拟的对话"></section>
+    <section id="stage"><svg id="form" viewBox="-100 -100 200 200" role="img" aria-label="正在生成的形态"></svg></section>
+  </div>
+  <div id="bar">
+    <button id="play">播放</button>
+    <button id="speed" aria-label="播放速度">1×</button>
+    <input id="seek" type="range" min="0" value="0" step="1" aria-label="跳到某一轮">
+    <span id="count"></span><span>模拟数据</span>
+  </div>
+</main>
+<div id="side"><aside id="core" aria-label="这个项目用掉的燃料和水">
+  <canvas id="cv" role="img" aria-label="一块长着苔草的地：左边是煤矿坑，右边是水库，地下是天然气"></canvas>
+  <p id="say" role="status"></p>
+  <dl id="use"></dl>
+  <p id="est">估算值，实际可能是一半到两倍</p>
+  <div id="fillbox" hidden>
+    <p>记下你在 AI 之外省的电。土会填回去，草会长回来，煤、水和气不会。</p>
+    <button id="dry">这次衣服晾干，没用烘干机</button>
+    <form id="off">关掉 <input id="w" type="number" min="1" max="5000" value="10" required aria-label="瓦数"> W 电器 <input id="h" type="number" min="0.5" max="24" step="0.5" value="5" required aria-label="小时"> 小时 <button>记下</button></form>
+  </div>
+  <div id="foot"><button id="fillbtn" aria-expanded="false">回填</button><button id="size">放大</button></div>
+</aside></div>
+<script>
+'use strict';
+/* ---------- 用量模型（依据与局限见 README） ---------- */
+// Wh / 百万 token。第三方估算，实际可能是一半到两倍。
+const RATE={input_tokens:390,cache_creation_input_tokens:490,cache_read_input_tokens:39,output_tokens:1950};
+const wh=u=>Object.keys(RATE).reduce((s,k)=>s+(u[k]||0)*RATE[k]/1e6,0);
+// 每 kWh：煤 80 克、水 4.88 升、天然气 84 升（美国数据中心供电结构）。1 个方块 = 1 立方厘米
+const COAL_G=80,COAL_D=1.3,WATER_L=4.88,GAS_L=84,GAS_PACK=200; // 煤密度与地下压缩倍数是假设
+const DRY_WH=2150;
+const need=e=>({coal:Math.round(COAL_G*e/1000/COAL_D),water:Math.round(WATER_L*e),gas:Math.round(GAS_L*e/GAS_PACK)});
+const FIRST=.5*COAL_D*1000/COAL_G; // 用到第一块煤时的电量
+
+/* ---------- 模拟数据：usage 字段名与 Claude Code 记录一致 ---------- */
+// [用户说, AI 做了什么, 模型大小, 新输入k, 写缓存k, 读缓存k, 输出k, [褶皱,起伏,断裂], 选项]
+const RAW=[
+['做一个根据气味生成形态的小工具。','搭好页面，画出第一个轮廓。',3,3,12,40,5.2,[.02,.05,0]],
+['让形态更有机一点。','给轮廓加入低频起伏。',2,1,4,46,1.6,[.03,.14,0]],
+['加一些折叠。','新增褶皱参数，重写轮廓函数。',2,1,5,62,2.4,[.09,.14,0]],
+['把木质调和柑橘调区分开。','为两种香调分别设定参数。',2,1,4,70,1.9,[.1,.17,0]],
+['线条再细密一些。','增加等高线的数量。',1,1,2,38,.7,[.1,.17,0]],
+['这一版不错，整理一下代码。','拆分文件，合并重复函数。',2,1,6,96,2.8,[.1,.17,0]],
+['试试断裂的效果。','加入断裂算法，并生成对比。',3,2,9,130,4.6,[.1,.17,.12]],
+['断裂再强烈一点。','提高断裂幅度，重算轮廓。',3,1,5,118,2.9,[.1,.17,.26]],
+['太碎了，退回第 6 版。','恢复第 6 版。',1,1,1,44,.3,[.1,.17,0],{drop:[6,7]}],
+['褶皱再深一点。','褶皱从 0.10 调到 0.14。',2,1,2,84,.6,[.14,.17,0]],
+['再深一点点。','褶皱从 0.14 调到 0.16。',2,1,2,87,.6,[.16,.17,0],{nudge:1}],
+['有点过了，浅一点。','褶皱从 0.16 调到 0.15。',2,1,2,90,.6,[.15,.17,0],{tweak:1}],
+['嗯，再浅一点。','褶皱从 0.15 调到 0.13。',2,1,2,93,.6,[.13,.17,0],{tweak:1}],
+['整个界面重新设计一遍。','重写布局和样式。',3,2,14,190,6.8,[.13,.17,0]],
+['换成深色试试。','改写配色并逐页检查。',3,1,6,170,3.4,[.13,.17,0]],
+['还是之前的界面好，退回去。','恢复重新设计之前的界面。',1,1,1,52,.3,[.13,.17,0],{drop:[13,14]}],
+['加一个导出图片的按钮。','新增 PNG 导出。',2,1,4,104,1.7,[.13,.17,0]],
+['手机上看有点挤。','调整窄屏布局。',2,1,3,108,1.3,[.13,.17,0]],
+['花香调也加进来。','新增一组香调参数。',2,1,4,115,1.8,[.13,.24,0]],
+['写个简单的说明。','写好说明文件。',1,1,2,60,.9,[.13,.24,0]],
+].map(([ask,ans,model,i,cw,cr,o,form,opt={}],id)=>({id,ask,ans,model,form,...opt,
+  usage:{input_tokens:i*650,cache_creation_input_tokens:cw*650,cache_read_input_tokens:cr*650,output_tokens:o*650}}));
+
+
+/* ---------- 状态 ---------- */
+const $=id=>document.getElementById(id),calm=matchMedia('(prefers-reduced-motion: reduce)');
+const turns=RAW,slider=null;
+let done=0,prog=0,phase='idle',t=0,playing=false,speed=1,last=0;
+let filled=0,fillShown=0; // 已回填的电量，和画面上正在长回去的量
+const cur=()=>phase==='gen'?turns[done]:null;
+const genMs=x=>2600+x.usage.output_tokens*.9;
+const used=()=>turns.slice(0,done).reduce((s,x)=>s+wh(x.usage),0)+(cur()?wh(cur().usage)*prog:0);
+
+/* ---------- 地块：每格 1 厘米 ---------- */
+const S=32,Z=26,TOP=19,BZ=2,NAMES=['','ground','soil','rock','coal','water','gas','power','wall','void','duct'],M={};NAMES.forEach((n,i)=>M[n]=i);
+const id=(x,y,z)=>x+y*S+z*S*S,seam=(x,y)=>x-y>6?13:12;
+const hs=(i,j,k)=>{let n=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(k,2147483647)|0;n=Math.imul(n^n>>>13,1274126177);return((n^n>>>16)>>>0)/4294967296};
+const GASC=[],WATC=[],COAC=[];
+for(let x=13;x<S-1;x++)for(let y=0;y<6;y++){const h=Math.round(4.4*Math.sqrt(Math.max(0,1-((x-22)/9)**2)));for(let k=0;k<h;k++)GASC.push([x,y,3+k])}
+GASC.sort((a,b)=>a[2]-b[2]||b[0]-a[0]||a[1]-b[1]);
+for(let z=17;z>=13;z--)for(let x=14;x<30;x++)for(let y=12;y>=0;y--)WATC.push([x,y,z]); // 从取水口一侧开始少
+for(let x=0;x<2;x++)for(let y=11;y<15;y++)COAC.push([x,y,12]);
+// 材料走的路，按先后排列
+const PATH={coal:[],water:[[13,12,18],[12,12,18]],gas:[],power:[]};
+for(let k=1;k<7;k++)PATH.coal.push([1+k,12,12+k]);PATH.coal.push([8,12,18]);
+for(let z=5;z<TOP;z++)PATH.gas.push([31,0,z]);for(let y=1;y<=16;y++)PATH.gas.push([31,y,18]);for(let x=30;x>=10;x--)PATH.gas.push([x,16,18]);PATH.gas.push([10,15,18],[10,14,18]);
+for(let y=14;y<20;y++)PATH.power.push([9,y,18]);
+const base=new Uint8Array(S*S*Z);
+{const p=(x,y,z,m)=>base[id(x,y,z)]=M[m];
+ for(let x=0;x<S;x++)for(let y=0;y<S;y++){const c=seam(x,y);for(let z=0;z<TOP;z++)p(x,y,z,z<c?'rock':z===c?'coal':z===TOP-1?'ground':'soil')}
+ for(const c of GASC)p(...c,'gas');for(let x=14;x<30;x++)for(let y=0;y<13;y++)base[id(x,y,18)]=0;for(const c of WATC)p(...c,'water');
+ for(const k of['water','gas','power'])for(const c of PATH[k])p(...c,'duct');p(8,12,18,'duct');
+ for(let x=9;x<12;x++)for(let y=11;y<14;y++)for(let z=0;z<3;z++)p(x,y,TOP+z,'wall');p(10,12,TOP+3,'wall');p(10,12,TOP+4,'wall');
+ for(let x=7;x<12;x++)for(let y=20;y<25;y++)for(let z=0;z<2;z++)p(x,y,TOP+z,'wall')}
+// 挖到第几级（0–6）。挖穿六级土才碰到煤；回填从坑底往上
+const digLevel=e=>e<=0?0:Math.min(6,1+Math.floor(e/FIRST*5.999));
+const refill=e=>e>0?Math.min(1,fillShown/e):0;
+const v=new Uint8Array(S*S*Z);
+function build(e,beat){
+  v.set(base);const n=need(e),dig=digLevel(e),back=Math.round(refill(e)*dig);
+  for(let i=0;i<n.gas;i++)v[id(...GASC[i])]=M.void;for(let i=0;i<n.water;i++)v[id(...WATC[i])]=0;
+  for(let i=0;i<Math.min(n.coal,COAC.length);i++)v[id(...COAC[i])]=back?M.void:0;
+  for(let l=0;l<dig-back;l++){const z=TOP-1-l,k=z-12;for(let x=0;x<2+k;x++)for(let y=11-k;y<15+k;y++)v[id(x,y,z)]=0}
+  if(back&&back<dig){const z=TOP-1-(dig-back),k=z-12;for(let x=0;x<2+k;x++)for(let y=11-k;y<15+k;y++)v[id(x,y,z)]=M.ground} // 填到哪一级，草就长在哪一级
+  if(beat>=0){for(const k in PATH){if(k==='coal'&&(n.coal<1||back))continue;const P=PATH[k];P.forEach((c,i)=>{if(calm.matches||((beat-i)%5+5)%5<2)v[id(...c)]=M[k]})}
+    for(let x=7;x<12;x++)for(let y=20;y<25;y++)v[id(x,y,TOP+1)]=M.power}
+  return n;
+}
+
+/* ---------- 像素绘制：固定色板，2:1 斜线，不产生半透明像素 ---------- */
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),INK=hex('#1f2f2b');
+const mix=(a,b,k)=>a.map((q,i)=>Math.round(q+(b[i]-q)*k)),WHITE=[255,255,255],DARK=hex('#1b1622');
+const RES={coal:'#3a3b4a #282936 #1a1b26',water:'#58c4f0 #33a5dc #2085bb',gas:'#ff9d6c #f07f4a #cf6230',power:'#ffe04a #f5c91a #d6a800',wall:'#fffdf5 #ebe8dc #c9c6b8'},
+ LAND={ground:'#a9c77a #8bab5e #6f8e49',soil:'#c79d74 #b0855d #916a48',rock:'#a3aca8 #8b9692 #727d7a',duct:'#c79d74 #b0855d #916a48',void:'#dadfd8 #d4d9d1 #ccd1c9'};
+const Q=[]; // 每种材料六个色：顶 左 右 线 深 亮
+for(const k in RES){const[a,b,c]=RES[k].split(' ').map(hex);Q[M[k]]=[a,b,c,mix(a,WHITE,k==='wall'?1:.3),mix(c,DARK,.22),mix(a,WHITE,k==='wall'?1:.6)]}
+for(const k in LAND){const[a,b,c]=LAND[k].split(' ').map(hex);Q[M[k]]=[a,b,c,b,mix(c,DARK,.2),mix(a,WHITE,.6)]}
+const STEAM=[mix(Q[M.water][0],WHITE,.45),mix(Q[M.water][0],WHITE,.78),WHITE];
+const U=4,H5=5,PW=264,PH=250,cv=$('cv'),low=document.createElement('canvas');low.width=PW;low.height=PH;
+const lg=low.getContext('2d'),im=lg.createImageData(PW,PH),g=cv.getContext('2d'),ox=PW/2,oy=PH-4+BZ*H5;
+const hm=new Uint8Array(PW*PH),hf=new Uint8Array(PW*PH),hc=new Int32Array(PW*PH),hd=new Float32Array(PW*PH);
+const at=(x,y,z)=>x<0||y<0||z<BZ||x>=S||y>=S||z>=Z?0:v[id(x,y,z)];
+const set=(i,c)=>{const j=i*4;im.data[j]=c[0];im.data[j+1]=c[1];im.data[j+2]=c[2];im.data[j+3]=255};
+const WHOLE=new Uint8Array(NAMES.length);for(const k of['coal','water','gas','power'])WHOLE[M[k]]=1;
+function render(lit){
+  im.data.fill(0);hm.fill(0);
+  for(let py=0;py<PH;py++)for(let px=0;px<PW;px++){
+    const X=(px+.5-ox)/U,Y=-(py+.5-oy);let x=Math.max(0,X),y=Math.max(0,-X),z=(Y-(x+y)*2)/H5;if(x>=S||y>=S||z<BZ)continue;
+    if(z>=Z){const s=(z-Z)/.8;x+=s;y+=s;z=Z-1e-6;if(x>=S||y>=S)continue}
+    let a=Math.floor(x),b=Math.floor(y),c=Math.floor(z),f=X>=0?2:1,m=0;
+    for(let n=0;n<120;n++){m=at(a,b,c);if(m)break;const tx=a+1-x,ty=b+1-y,tz=(z-c)/.8,s=Math.min(tx,ty,tz);x+=s;y+=s;z-=s*.8;if(s===tz){c--;f=0}else if(s===tx){a++;f=1}else{b++;f=2}if(a>=S||b>=S||c<BZ)break}
+    if(!m||a>=S||b>=S||c<BZ)continue;const i=py*PW+px;hm[i]=m;hf[i]=f;hc[i]=id(a,b,c);hd[i]=a+b-c*.8}
+  for(let i=0;i<hm.length;i++){const m=hm[i];if(!m)continue;
+    const f=hf[i],q=hc[i],a=q%S,b=(q/S|0)%S,c=q/(S*S)|0,px=i%PW,py=i/PW|0,dx=px-ox-(a-b)*U,ax=dx<0?-dx-1:dx,sh=Math.ceil((ax+.5)/2-.5),raw=oy-1-py-(a+b)*2-c*H5,dy=f?raw-sh:raw-H5;
+    const h=hs(a,b,c),mid=ax===1||ax===2,rd=raw-1,up=i-PW,dn=i+PW;let k=f;
+    if(f===0){const edge=hm[up]&&!hf[up]&&hc[up]!==q;
+      if(m===M.water){if(h>.9&&dy===2&&ax<(h>.96?3:2))k=5}
+      else if(WHOLE[m]&&edge)k=3;else if(m===M.ground&&h>.95&&dy===1&&ax<1)k=3;
+      if(hm[dn]&&hf[dn]&&(hc[dn]/(S*S)|0)<=c)k=5;if(hm[up]&&hf[up]&&(hc[up]/(S*S)|0)===c+1)k=4;
+    }else if(WHOLE[m]){if(dy>=H5-1||ax===U-1&&m!==M.power)k=3}
+    else if(m===M.soil){const w=h*97%1;if(mid&&rd===Math.floor(h*4))k=w<.3?4:w>.92?5:k}
+    else if(m===M.rock){if(h>.95&&mid&&rd===2)k=4}
+    else if(m===M.wall&&c<TOP+2&&b>=20&&f===1&&mid&&(dy===2||dy===3)){set(i,lit?Q[M.power][1]:Q[M.wall][4]);continue}
+    set(i,Q[m][k])}
+  for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const i=y*PW+x,m=hm[i];if(!m)continue;let e=0;for(const n of[i+PW,i-1,i+1]){const o=hm[n];if(o&&hd[i]-hd[n]>(o===M.wall&&m!==M.wall&&m!==M.power?.9:3.4))e=1}if(e)set(i,Q[m][4])}
+  const a=(x,y)=>x>=0&&y>=0&&x<PW&&y<PH&&hm[y*PW+x];
+  for(let y=0;y<PH;y++)for(let x=0;x<PW;x++)if(!a(x,y)&&(a(x+1,y)||a(x-1,y)||a(x,y+1)||a(x,y-1)))set(y*PW+x,INK);
+}
+/* 蒸汽：圆团从烟囱口升起，越高越小 */
+let puffs=[];const sx=ox-2*U,sy=oy-22*2-(TOP+5)*H5-1;
+function moveSteam(on,k){
+  if(on&&(!puffs.length||puffs[puffs.length-1].y<-8))puffs.push({y:0,s:Math.random()*6});
+  puffs=puffs.filter(p=>(p.y-=1.5*k)>-58);
+}
+function drawSteam(){
+  if(!puffs.length)return;const B=puffs.map(p=>{const h=-p.y/58;return[sx+Math.sin(p.s)*3.2*Math.min(1,h*4)+h*9,sy+p.y,h<.3?4+h*9:6.7*(1-(h-.3)/.75)]});
+  const inn=(x,y)=>{for(const b of B)if((x+.5-b[0])**2+(y+.5-b[1])**2<b[2]**2)return true;return false};
+  for(let y=Math.max(1,sy-68|0);y<sy+3;y++)for(let x=sx-14|0;x<sx+26;x++){if(!inn(x,y))continue;set(y*PW+x,!inn(x+1,y)||!inn(x-1,y)||!inn(x,y+1)||!inn(x,y-1)?STEAM[0]:!inn(x+1,y+2)?STEAM[1]:STEAM[2])}
+}
+let beat=0,drawn='';
+function draw(force){
+  const e=used(),on=phase==='gen',n=need(e),key=[n.coal,n.water,n.gas,digLevel(e),Math.round(refill(e)*digLevel(e)),on,on?beat:0,puffs.length?beat:0].join();
+  if(key===drawn&&!force)return;drawn=key;build(e,on?beat:-1);render(on);drawSteam();lg.putImageData(im,0,0);
+  g.imageSmoothingEnabled=false;g.clearRect(0,0,cv.width,cv.height);g.drawImage(low,0,0,cv.width,cv.height);
+}
+
+/* ---------- 正在做的东西 ---------- */
+const formR=(f,a,k)=>{const w=k/16;let r=k*4*(1+f[1]*(Math.sin(a*2+k*.12)+.6*Math.sin(a*3-1))*w+f[0]*Math.sin(a*11+k*.22)*w);return f[2]?r*(1+f[2]*(Math.sin(a*5+.4)>.55?w:0)):r};
+function formVec(){
+  let f=(done?turns[done-1].form:[0,.03,0]).slice();
+  if(cur())f=f.map((v,i)=>v+(cur().form[i]-v)*prog);
+  if(slider!==null)f[0]=slider;return f;
+}
+function drawForm(){
+  const f=formVec();let s='';
+  for(let k=1;k<=16;k++){let p='';for(let i=0;i<=240;i++){const a=i/240*Math.PI*2,r=formR(f,a,k);p+=(i?'L':'M')+(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2)}s+=`<path d="${p}"/>`}
+  $('form').innerHTML=s;
+}
+
+
+/* ---------- 文字 ---------- */
+const amt=(v,u)=>(v>=100?Math.round(v):v>=10?v.toFixed(1):v.toFixed(2))+' '+u;
+function speak(e,n){
+  const f=refill(e),dig=digLevel(e);
+  if(!e)return'一块还没动过的地。按播放，开始创作。';
+  if(filled&&f>=.99)return`土填回去了，草也长回来了。少掉的 ${n.coal+n.water+n.gas} 块没有回来。`;
+  if(filled&&fillShown<filled-.01)return'土正在一级级填回去。';
+  if(done>=turns.length)return`这个项目用掉了水库里 ${Math.round(n.water/WATC.length*100)}% 的水。`;
+  if(n.coal<1)return dig<6?'正在挖开土层，还没碰到煤。':'土挖穿了，下面就是煤。';
+  if(phase==='gen')return'煤、水和气正在送往电厂，电送进机房。';
+  return'机房停了，用掉的留在这里。';
+}
+let uiKey='';
+function ui(){
+  const e=used(),n=need(e),s=speak(e,n);if($('say').textContent!==s)$('say').textContent=s;
+  const rows=[['coal','煤',n.coal,amt(COAL_G*e/1000,'克')],['water','水',n.water,amt(WATER_L*e/1000,'升')],['gas','天然气',n.gas,amt(GAS_L*e/1000,'升')]];
+  if(!$('use').children.length)for(const[k,nm]of rows){const d=document.createElement('dt');d.textContent=nm;d.style.setProperty('--c',RES[k].split(' ')[0]);$('use').append(d,document.createElement('dd'),document.createElement('dd'))}
+  rows.forEach((r,i)=>{$('use').children[i*3+1].textContent=(r[2]?'−':'')+r[2]+' 块';$('use').children[i*3+2].textContent=r[3]});
+  $('fillbtn').disabled=!e;
+  $('play').textContent=playing?'暂停':done>=turns.length?'重播':'播放';
+  const key=[done,phase].join();if(key===uiKey)return;uiKey=key;
+  const log=$('log');log.textContent='';turns.slice(0,done+(cur()?1:0)).forEach((x,i)=>{const d=document.createElement('div');d.className='turn'+(i<done-1?' old':'');const a=document.createElement('p'),b=document.createElement('p');a.textContent=x.ask;b.className='ai';b.textContent=i===done?'正在生成…':x.ans;d.append(a,b);log.append(d)});
+  log.scrollTop=log.scrollHeight;$('seek').value=done;$('count').textContent=`${done} / ${turns.length} 轮`;
+}
+function refresh(){draw(true);drawForm();ui()}
+
+/* ---------- 时间 ---------- */
+let acc=0;
+function tick(now){
+  const real=Math.min(60,now-last),dt=real*speed;last=now;
+  if(playing){t+=dt;
+    if(phase==='gen'){prog=Math.min(1,t/genMs(cur()));drawForm();if(prog>=1){done++;phase='idle';t=prog=0}}
+    else if(done>=turns.length)playing=false;
+    else if(t>(done?1500:300)){phase='gen';t=prog=0}}
+  if(fillShown!==filled)fillShown=calm.matches?filled:fillShown<filled?Math.min(filled,fillShown+Math.max(used(),1)*real/2600):filled;
+  acc+=real;if(acc>=110){acc=0;if(playing||phase!=='gen'){beat++;if(!calm.matches)moveSteam(phase==='gen',1)}draw();ui()} // 每秒约 9 格，像素动画的节奏
+  requestAnimationFrame(tick);
+}
+$('play').onclick=()=>{if(!playing&&done>=turns.length){done=0;filled=fillShown=0;phase='idle';t=prog=0;puffs=[]}playing=!playing;refresh()};
+$('speed').onclick=e=>{speed={1:4,4:12,12:1}[speed];e.target.textContent=speed+'×'};
+$('seek').max=turns.length;
+$('seek').oninput=e=>{done=+e.target.value;phase='idle';t=prog=0;puffs=[];filled=fillShown=Math.min(filled,used());refresh()};
+const toggleFill=o=>{$('fillbox').hidden=!o;$('fillbtn').setAttribute('aria-expanded',o)};
+$('fillbtn').onclick=()=>toggleFill($('fillbox').hidden);
+addEventListener('keydown',e=>{if(e.key==='Escape')toggleFill(false)});
+const addFill=w=>{filled=Math.min(used(),filled+w);toggleFill(false);ui()}; // 多省的不存起来，之后再用会重新挖开
+$('dry').onclick=()=>addFill(DRY_WH);
+$('off').onsubmit=e=>{e.preventDefault();addFill($('w').value*$('h').value)};
+/* 窗口只有两档大小，保证每个像素都是整数个设备像素 */
+let big=false;
+function resize(){const d=devicePixelRatio||1,s=Math.max(1,Math.round(d)),k=big?Math.max(s+1,Math.round(d*1.5)):s;
+  cv.width=PW*k;cv.height=PH*k;document.documentElement.style.setProperty('--core',PW*k/d+'px');$('size').textContent=big?'缩小':'放大';refresh()}
+$('size').onclick=()=>{big=!big;resize()};addEventListener('resize',resize);
+resize();requestAnimationFrame(n=>{last=n;tick(n)});
+</script>
+</body>
+</html>
