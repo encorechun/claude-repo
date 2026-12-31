@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 消耗关系图</title>
+<style>
+:root{--paper:#fcfcfb;--ink:#121212;--soft:#5c5c5c;--line:#c9c9c7;--yellow:#f7c600}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) 310px;min-height:100dvh}
+#pic{padding:20px 24px;min-width:0}
+h1{font-size:22px;line-height:1.35;margin:0 0 12px}
+#filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+button{font:inherit;font-size:14px;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:4px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:hover{border-color:var(--ink)}button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#wrap{overflow-x:auto}figure{margin:0}
+svg.map{display:block;width:100%;min-width:820px;max-height:calc(100dvh - 130px)}
+aside{border-left:1px solid var(--ink);padding:24px 22px}
+aside h2{font-size:19px;margin:0 0 8px;line-height:1.4}aside p{margin:0 0 12px}
+aside ul{margin:0 0 14px;padding-left:18px}aside li{margin-bottom:7px}
+aside .src{font-size:13px;color:var(--soft)}a{color:inherit}
+.node{cursor:pointer}.node:focus{outline:none}
+.node .box{fill:var(--paper);stroke:var(--ink);stroke-width:1.4}
+.node:hover .box,.node:focus-visible .box{stroke-width:2.6}.node.sel .box{stroke-width:3.4}
+.edge{fill:none;stroke:var(--ink);stroke-width:1.6}.stock{stroke-dasharray:7 5}
+.loop{stroke-width:7;stroke:var(--yellow)}.loopline{stroke-width:1.2}
+text{fill:var(--ink);font-size:15px}.t{font-weight:600;font-size:17px}.n{font-size:14px}
+.lab{font-size:14px;paint-order:stroke;stroke:var(--paper);stroke-width:5px;stroke-linejoin:round}
+.dim{opacity:.13}.node,.e{transition:opacity .15s}
+@media(prefers-reduced-motion:reduce){.node,.e{transition:none}}
+@media(max-width:980px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--ink)}#pic{padding:16px}svg.map{max-height:none}}
+</style>
+</head>
+<body>
+<main>
+<section id="pic">
+  <h1>你的一次请求，会牵动地下的三样东西</h1>
+  <div id="filters" role="group" aria-label="只看一类关系"></div>
+  <div id="wrap"><figure>
+  <svg class="map" viewBox="40 36 1130 764" role="group" aria-label="AI 消耗关系图：请求经过机房和发电，连到地下的燃料、水和矿物，再由用量反弹形成回路">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.5L10,5L0,9.5Z" fill="#121212"/></marker>
+      <pattern id="p-chip" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#121212"/></pattern>
+      <pattern id="p-cpu" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0,0V5" stroke="#121212" stroke-width="2.4"/></pattern>
+      <pattern id="p-idle" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r=".9" fill="#121212"/></pattern>
+    </defs>
+    <g id="ground"></g><g id="edges"></g><g id="labels"></g><g id="nodes"></g>
+  </svg></figure></div>
+</section>
+<aside id="info" aria-live="polite"></aside>
+</main>
+<script>
+'use strict';
+const S={
+ goog:['Google，2025','https://arxiv.org/abs/2508.15734v1'],mit:['MIT Technology Review','https://www.technologyreview.com/2025/08/21/1122288/google.gemini.ai.energy/'],
+ iea:['国际能源署，数据中心供电','https://www.iea.org/reports/energy-and-ai/energy-supply-for-ai'],iea25:['国际能源署，2025 年用电','https://iea.org/news/data-centre-electricity-use-surged-in-2025-even-with-tightening-bottlenecks-driving-a-scramble-for-solutions'],
+ sp:['S&P Global','https://www.spglobal.com/energy/en/news-research/latest-news/electric-power/111926-ai-boom-set-to-double-data-center-power-demand-by-2030-iea'],eia:['美国能源信息署','https://www.eia.gov/tools/faqs/faq.php?id=667'],
+ itif:['ITIF，转引劳伦斯伯克利实验室','https://itif.org/publications/2026/07/01/the-data-center-water-problem-is-soluble/'],fpa:['Foreign Policy Analytics，转引国际能源署','https://fpanalytics.foreignpolicy.com/wp-content/uploads/sites/5/2025/10/FPA-JCDREAM-October-2025-Part-2-final.pdf'],
+ ewaste:['IEEE Spectrum','https://spectrum.ieee.org/e-waste-2669544726'],wri:['世界资源研究所','https://www.wri.org/insights/us-data-center-growth-impacts'],nv:['Nvidia，HGX H100 碳足迹','https://images.nvidia.com/aem-dam/Solutions/documents/HGX-H100-PCF-Summary.pdf'],
+ gp:['绿色和平','https://www.greenpeace.org/eastasia/press/68006/artificial-intelligence-supply-chain-threatens-climate-progress-in-east-asia/'],mis:['Mistral','https://mistral.ai/news/our-contribution-to-a-global-environmental-standard-for-ai'],couch:['Simon Couch','https://www.simonpcouch.com/blog/2026-01-20-cc-impact/']};
+// id: [x,y,w,h,标题,小字,说明,要点,来源]
+const N={
+ req:[380,50,180,54,'你的一次请求','','你能看见的只有这一步。',['一次文字请求的用电很小：Google 公布的中位数约 0.24 Wh。','编程 agent 一次会话会调用模型几十次，用电高得多。'],['goog','couch']],
+ calc:[345,160,250,54,'计算量','模型大小 × token × 调用次数','决定一次请求轻重的，是这三样相乘。',['问一句天气，和让 agent 改一整个项目，不是同一个量级。','公开的单 token 能耗都是第三方估算，彼此差距很大。'],['couch']],
+ dc:[320,280,300,130,'机房','','电不只花在 AI 芯片上。以 Google Gemini 为例：',['AI 芯片约 57%（用总量减去其他三项得出）','CPU 和内存 25%','待命的备用机器 10%','冷却和供电损耗 8%'],['mit','goog']],
+ plant:[110,490,180,60,'发电','','电只是中间环节。真正被消耗的，是电背后的燃料和水。',['全球数据中心的实际供电，约 60% 来自煤和天然气。','美国以天然气为主，超过 40%；中国煤电接近 70%。','所以用电量相同，地点不同，代价也不同。'],['sp','iea']],
+ air:[60,50,200,54,'大气','碳排放','烧掉的煤和天然气最后到了这里。',['Google 估算一次中位数文字请求约 0.03 克二氧化碳当量，计入了它采购的清洁电力。','Mistral 估算一次 400 token 的回答约 1.14 克。两者统计范围不同，不能直接比较。'],['goog','mis']],
+ res:[60,250,150,54,'附近居民','污染、电费','使用者和承担代价的人，往往不是同一群人。',['美国孟菲斯的 xAI 机房计划日常使用 30 多台燃气轮机。','机房附近的居民还可能面对更高的电费和用水压力。'],['wri']],
+ mfg:[740,300,200,90,'制造与建造','芯片、服务器、机房','在你发出请求之前，这部分已经发生了。',['一块 HGX H100 主板出厂前约排放 1,312 千克二氧化碳当量。','台湾 AI 芯片制造的用电，2024 年一年增加约 3.5 倍。'],['nv','gp']],
+ waste:[1000,490,150,60,'电子垃圾','','硬件更新很快，旧机器会成为垃圾。',['生成式 AI 到 2030 年累计可能产生 120 万到 500 万吨电子垃圾，取决于普及速度。','作者说明这是初步的粗略估计。'],['ewaste']],
+ save:[740,160,200,54,'单次更省电、更便宜','','效率提高本身是好事，但总量没有因此下降。',['单个 AI 任务的能耗，近年每年至少降低一个数量级。','2025 年，AI 数据中心的用电仍增长了约 50%。'],['iea25']],
+ more:[740,50,200,54,'用得更多','更多人、更多 agent','省下来的电，被更多、更重的用法吃掉了。',['国际能源署指出，AI agent 这类高能耗用法正在增加。','预计数据中心用电从 2025 年的 485 TWh 增至 2030 年的 950 TWh。'],['iea25']],
+ fuel:[60,640,330,146,'燃料','每次使用都在烧，烧掉就没了','适合画成被挖走的岩层。',['按美国的发电结构，每度电约烧掉 0.1 千克煤和 84 升天然气（由单位燃料用量推算）。','原型里模拟的 20 轮对话：约 14–200 克煤、11–170 升天然气。'],['eia','iea']],
+ water:[420,640,270,146,'水','每次使用都在耗，看当地缺不缺','适合画成下降的地下水位。',['在美国，发电耗水约是机房直接用水的 12 倍。','原型里模拟的 20 轮对话：约 0.6–10 升，绝大部分用在发电。','各家算法差很多：一次回答，Google 算出 0.26 毫升，Mistral 算出 45 毫升。'],['itif','goog','mis']],
+ mine:[720,640,430,146,'矿物','开工前就挖好了，由所有使用者分摊','适合画成早就存在的旧矿坑，你只占其中一小份。',['到 2030 年，数据中心可能占全球铜需求的约 2%、稀土 3%、镓最多 11%。','目前没有可靠办法把它精确分摊到一次请求上。'],['fpa']]};
+// [从,到,类型,路径,标签,x,y,对齐,线宽]
+const E=[
+ ['req','calc','flow','M470,104V160'],['calc','dc','flow','M470,214V280'],
+ ['plant','dc','flow','M290,508H380V410','电',335,500,'middle'],
+ ['fuel','plant','flow','M160,640V550','煤、天然气',170,592,'start',3],
+ ['water','plant','flow','M450,640V578H270V550','发电用水',360,570,'middle',6],
+ ['water','dc','flow','M540,640V410','冷却用水',550,480,'start',1.2],
+ ['plant','air','flow','M235,490V104','碳',245,200,'start'],['plant','res','flow','M135,490V304','空气污染',145,400,'start'],
+ ['plant','mfg','stock','M290,530H800V390','制造也用电',675,522,'middle'],
+ ['mine','mfg','stock','M880,640V390','铜、镓、稀土',890,582,'start'],
+ ['mfg','dc','stock','M740,345H620','提前建好',680,336,'middle'],
+ ['mfg','waste','stock','M940,365H1075V490','几年后淘汰',1085,436,'start'],
+ ['dc','save','loop','M607,280V187H740','效率提高',672,178,'middle'],['save','more','loop','M840,160V104'],
+ ['more','req','loop','M740,77H560','更多请求',650,67,'middle'],['more','mfg','loop','M940,77H1000V325H940','建更多机房',1012,205,'start']];
+const K={flow:['每次使用都在流走','一次请求发出，电、燃料和水就跟着消耗。用得越多，走得越多。','<svg width="30" height="8"><path class="edge" d="M0,4H30"/></svg>'],
+ stock:['提前付出，大家分摊','芯片和机房在你使用之前就已经造好。你的一次请求只分到很小一份，但总需求决定了要造多少。','<svg width="30" height="8"><path class="edge stock" d="M0,4H30"/></svg>'],
+ loop:['互相放大的回路','单次更省电，于是更便宜，于是用得更多，于是建更多机房。这就是效率提高、总量却上升的原因。','<svg width="30" height="8"><path class="edge loop" d="M0,4H30"/><path class="edge loopline" d="M0,4H30"/></svg>']};
+const NS='http://www.w3.org/2000/svg',$=i=>document.getElementById(i);
+const el=(t,a,p,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt)e.textContent=txt;p&&p.append(e);return e};
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let q=Math.imul(s^s>>>15,1|s);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
+let sel=null;
+el('path',{d:'M40,612H1170',stroke:'#121212','stroke-width':2.4},$('ground'));
+el('text',{x:1168,y:632,'text-anchor':'end',class:'n'},$('ground'),'地面以下');
+E.forEach(([f,t,k,d,l,x,y,an,w])=>{const g=el('g',{class:'e','data-f':f,'data-t':t,'data-k':k},$('edges'));
+  if(k==='loop'){el('path',{d,class:'edge loop'},g);el('path',{d,class:'edge loopline','marker-end':'url(#a)'},g)}
+  else el('path',{d,class:'edge '+k,style:w?`stroke-width:${w}`:'','marker-end':'url(#a)'},g);
+  if(l){const h=el('g',{class:'e','data-f':f,'data-t':t,'data-k':k},$('labels'));el('text',{x,y,'text-anchor':an,class:'lab'},h,l)}});
+function strata(id,g,[x,y,w,h]){
+  const c=el('clipPath',{id:'c-'+id},g);el('rect',{x,y,width:w,height:h},c);const p=el('g',{'clip-path':`url(#c-${id})`},g),r=rng(id.length*31);
+  if(id==='fuel'){el('rect',{x,y,width:w,height:h,fill:'#121212'},p);for(let i=0;i<190;i++){const X=x+r()*w,Y=y+r()*h;el('ellipse',{cx:X,cy:Y,rx:1+r()*4,ry:.8+r()*1.4,transform:`rotate(${r()*80-40} ${X} ${Y})`,fill:'#fcfcfb'},p)}}
+  if(id==='water')for(let Y=y+4;Y<y+h+8;Y+=6.5){let d='';for(let X=x;X<=x+w;X+=6)d+=(d?'L':'M')+X+','+(Y+2.6*Math.sin(X*.055+Y*.09)+1.2*Math.sin(X*.13-Y*.05)).toFixed(1);el('path',{d,fill:'none',stroke:'#121212','stroke-width':.6+(Y-y)/h*1.8},p)}
+  if(id==='mine')for(const [cx,cy,n,k] of [[x+70,y+50,16,1.6],[x+w*.55,y+120,20,1.9],[x+w-50,y+35,17,1.5]])for(let i=n;i>0;i--){let d='';for(let a=0;a<=48;a++){const t=a/48*Math.PI*2,R=i*8.4*(1+.12*Math.sin(t*3+i*.2)+.07*Math.sin(t*5+cx));d+=(a?'L':'M')+(cx+R*k*Math.cos(t)).toFixed(1)+','+(cy+R*.75*Math.sin(t)).toFixed(1)}el('path',{d:d+'Z',fill:'#fcfcfb',stroke:'#121212','stroke-width':i%4?1:2.4},p)}
+}
+for(const id in N){const [x,y,w,h,t,s]=N[id],g=el('g',{class:'node',tabindex:0,role:'button','data-id':id,'aria-label':t+(s?'：'+s:'')},$('nodes')),cx=x+w/2;
+  const deep=['fuel','water','mine'].includes(id);
+  el('rect',{x,y,width:w,height:h,class:'box'},g);
+  if(deep){strata(id,g,N[id]);el('rect',{x,y,width:w,height:h,class:'box',style:'fill:none'},g);const pw=Math.max(110,s.length*14+26);el('rect',{x:cx-pw/2,y:y+43,width:pw,height:60,fill:'#fcfcfb',stroke:'#121212'},g);el('text',{x:cx,y:y+67,'text-anchor':'middle',class:'t'},g,t);el('text',{x:cx,y:y+90,'text-anchor':'middle',class:'n'},g,s)}
+  else if(id==='dc'){el('text',{x:cx,y:y+30,'text-anchor':'middle',class:'t'},g,t);let X=x+20;for(const [p,f] of [[57,'url(#p-chip)'],[25,'url(#p-cpu)'],[10,'url(#p-idle)'],[8,'#fcfcfb']]){el('rect',{x:X,y:y+48,width:p*2.6,height:28,fill:f,stroke:'#121212'},g);X+=p*2.6}
+    el('text',{x:x+20+74,y:y+98,'text-anchor':'middle',class:'n'},g,'AI 芯片 57%');el('text',{x:x+280,y:y+98,'text-anchor':'end',class:'n'},g,'其他 43%');el('text',{x:cx,y:y+119,'text-anchor':'middle',class:'n'},g,'用电分配，以 Gemini 为例')}
+  else{const m=y+h/2;el('text',{x:cx,y:s?m-4:m+6,'text-anchor':'middle',class:'t'},g,t);if(s)el('text',{x:cx,y:m+18,'text-anchor':'middle',class:'n'},g,s)}
+  g.onclick=()=>pick(sel===id?null:id);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();g.onclick()}}}
+for(const k in K){const b=document.createElement('button');b.dataset.k=k;b.innerHTML=K[k][2]+K[k][0];b.onclick=()=>pick(sel===k?null:k);$('filters').append(b)}
+function pick(v){
+  sel=v;const on=new Set(),es=[...document.querySelectorAll('.e')];
+  es.forEach(e=>{const {f,t,k}=e.dataset,hit=!v||k===v||(v==='loop'&&(f==='req'||f==='calc'))||f===v||t===v;e.classList.toggle('dim',!hit);if(hit){on.add(f);on.add(t)}});
+  document.querySelectorAll('.node').forEach(n=>{n.classList.toggle('dim',!!v&&!on.has(n.dataset.id));n.classList.toggle('sel',n.dataset.id===v)});
+  document.querySelectorAll('#filters button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===v));
+  const box=$('info');box.textContent='';if(v&&innerWidth<=980)requestAnimationFrame(()=>box.scrollIntoView({block:'nearest'}));const add=(t,x,c)=>{const e=document.createElement(t);e.textContent=x;if(c)e.className=c;box.append(e);return e};
+  if(N[v]){const [,,,,t,,p,li,src]=N[v];add('h2',t);add('p',p);const u=add('ul','');li.forEach(x=>{const l=document.createElement('li');l.textContent=x;u.append(l)});
+    const q=add('p','来源：','src');src.forEach((s,i)=>{if(i)q.append('；');const a=document.createElement('a');[a.textContent,a.href]=S[s];a.target='_blank';a.rel='noopener';q.append(a)})}
+  else if(K[v]){add('h2',K[v][0]);add('p',K[v][1])}
+  else{add('h2','怎么看');add('p','地面以上是使用和建造，地面以下是真正被取走的东西。点任意一处，看它连着什么。');add('p','电没有画在地下，因为它只是中间环节：真正消耗的是发电用的燃料和水。');add('p','数字来自公开资料的搜索摘要，尚未逐篇核对原文。各家统计范围不同，适合看数量级，不适合互相比较。','src')}
+}
+addEventListener('keydown',e=>{if(e.key==='Escape')pick(null)});pick(null);
+</script>
+</body>
+</html>
