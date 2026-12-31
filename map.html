@@ -91,7 +91,7 @@ const E=[
  ['more','req','loop','M740,77H560','更多请求',650,67,'middle'],['more','mfg','loop','M940,77H1000V325H940','建更多机房',1012,205,'start']];
 const K={flow:['每次使用都在流走','一次请求发出，电、燃料和水就跟着消耗。用得越多，走得越多。','<svg width="30" height="8"><path class="edge" d="M0,4H30"/></svg>'],
  stock:['提前付出，大家分摊','芯片和机房在你使用之前就已经造好。你的一次请求只分到很小一份，但总需求决定了要造多少。','<svg width="30" height="8"><path class="edge stock" d="M0,4H30"/></svg>'],
- loop:['互相放大的回路','单次更省电，于是更便宜，于是用得更多，于是建更多机房。这就是效率提高、总量却上升的原因。','<svg width="30" height="8"><path class="edge loop" d="M0,4H30"/><path class="edge loopline" d="M0,4H30"/></svg>']};
+ loop:['互相放大的回路','单次更省电，用的人更多、用法更重，机房也越建越多。效率在提高，总量却在上升。其中“更省电所以用得更多”是这张图的推论。','<svg width="30" height="8"><path class="edge loop" d="M0,4H30"/><path class="edge loopline" d="M0,4H30"/></svg>']};
 const NS='http://www.w3.org/2000/svg',$=i=>document.getElementById(i);
 const el=(t,a,p,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt)e.textContent=txt;p&&p.append(e);return e};
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let q=Math.imul(s^s>>>15,1|s);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
