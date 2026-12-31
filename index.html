@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>矿雀：创作时看见地下</title>
+<title>岩芯：创作时看见地下</title>
 <style>
 :root{--paper:#fcfcfb;--ink:#121212;--soft:#5c5c5c;--line:#c9c9c7;--yellow:#f7c600;--core:264px}
 *{box-sizing:border-box}
@@ -138,8 +138,8 @@ const KIND_NAME={new:'从头做或大改',add:'加功能',tweak:'微调',tidy:'�
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let q=Math.imul(s^s>>>15,1|s);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
 const cv=$('cv'),g=cv.getContext('2d'),fx=$('fx'),b2=fx.getContext('2d');
 const S3=153,ROCK=200,GAP=54,ROOM=225,LV=8;
-let yaw=Math.PI/4,q=1,VW=264,VH=700,hover=null,topZ=0,shapes=[],pitTop=[0,0];
-const CX=()=>VW/2, rockY=()=>VH-30-ROCK, baseY=()=>rockY()-GAP;
+let yaw=Math.PI/4,yawU=yaw,q=1,VW=264,VH=700,hover=null,topZ=0,shapes=[];
+const CX=()=>VW/2, rockY=()=>VH-30-ROCK, baseY=()=>rockY()-GAP-body.gap;
 // x 沿左侧面、y 沿右侧面（0–1），z 向上；(0,0) 是正对观者的棱
 const P=(x,y,z,oy)=>[CX()+(-x*Math.cos(yaw)+y*Math.sin(yaw))*S3,oy-(x*Math.sin(yaw)+y*Math.cos(yaw))*S3*.5-z];
 const F=(p,z,oy)=>P(Math.max(0,-p)/S3,Math.max(0,p)/S3,z,oy);
@@ -177,25 +177,26 @@ function computeLayout(){
   for(let i=0;i<n;i++){const x=turns[i],age=n-1-i,sq=(.6+.4*Math.exp(-age/5)),k=i===done?prog:1;
     arr.push({x,h:(thick(x.usage)+(KIND[x.id]==='revert'?1:0)+reread(x.usage)*1.5)*sq*k,live:i===done})}
   const total=arr.reduce((s,a)=>s+a.h,0),fit=Math.min(1,ROOM/total||1);let z=0;
-  for(const a of arr){a.h*=fit;a.z0=z;z+=a.h;a.z1=z;
+  let rest=0;
+  arr.forEach((a,i)=>{a.h*=fit;a.r0=rest;rest+=a.h;a.r1=rest;a.sep=body.sep[i]||0;z+=a.sep;a.z0=z;z+=a.h;a.z1=z;
     const lift=a.live&&!calm.matches?20*Math.pow(1-prog,1.5):0;a.z0+=lift;a.z1+=lift;
-    const ym=v=>(baseY()-v)*q;a.top=ym(a.z1);a.bot=ym(a.z0)}
+    const ym=v=>(baseY()-v)*q;a.top=ym(a.z1);a.bot=ym(a.z0)});
   return arr;
 }
-const line=(z,s)=>PS.map(p=>F(p,z+wave(p,z,s),baseY()));
-function topFace(z,s){ // 顶面，画着正在做的那个形态
+const line=(z,s,oy=baseY())=>PS.map(p=>F(p,z+wave(p,z,s),oy));
+function topFace(z,s,plain){ // 顶面，画着正在做的那个形态
   const front=line(z,s),bk=P(1,1,z,baseY());
-  poly([...front,bk]);g.fillStyle=PAPER;g.fill();g.lineWidth=1.1;g.strokeStyle=INK;g.stroke();
+  poly([...front,bk]);g.fillStyle=PAPER;g.fill();g.lineWidth=plain?.7:1.1;g.strokeStyle=INK;g.stroke();if(plain)return;
   const f=formVec();g.save();g.clip();g.lineWidth=.55;
   for(let k=1;k<=8;k++){g.beginPath();for(let i=0;i<=120;i++){const a=i/120*Math.PI*2,r=formR(f,a,k*2)*.0058,v=P(.52+r*Math.cos(a),.52+r*Math.sin(a),z,baseY());i?g.lineTo(...v):g.moveTo(...v)}g.stroke()}
   g.restore();
 }
 function drawLayer(a){
-  const {x}=a,L=loose[x.id]||0,t=texture(x),lo=line(a.z0,a.live&&a.z0>a.base+.5?x.id-1:x.id-1),up=line(a.z1,x.id),pts=[...lo,...up.slice().reverse()];
+  const {x}=a,L=loose[x.id]||0,t=texture(x),lo=line(a.z0,x.id-1),up=line(a.z1,x.id),pts=[...lo,...up.slice().reverse()];
   if(a.h<.3)return;
-  shapes.push({x,pts});
+  const oy=rockY()-GAP;shapes.push({x,pts:[...line(a.r0,x.id-1,oy),...line(a.r1,x.id,oy).reverse()]}); // 用静止位置判断指向，避免打开时抖动
   g.save();poly(pts);g.clip();
-  g.fillStyle=PAPER;g.fillRect(0,0,CX(),VH);g.fillStyle=SHADE;g.fillRect(CX(),0,VW,VH);
+  const talk=speaking(turns.indexOf(x));g.fillStyle=talk?YEL:PAPER;g.fillRect(0,0,CX(),VH);g.fillStyle=talk?'#e6b800':SHADE;g.fillRect(CX(),0,VW,VH);
   const rr=Math.min(a.h*.45,reread(x.usage)*1.5),z=(p,w)=>{const A=a.z0+wave(p,a.z0,x.id-1),B=a.z1+wave(p,a.z1,x.id);return A+rr+(B-A-rr)*w};
   const at=(p,w)=>F(Math.max(-S3,Math.min(S3,p)),z(p,w),baseY()),r=rng(x.id+77);
   g.strokeStyle=g.fillStyle=INK;g.lineWidth=[0,.45,.7,1.05][x.model];g.globalAlpha=1;
@@ -203,7 +204,7 @@ function drawLayer(a){
   g.beginPath();for(const s of t.seg){if(L&&r()<L*.72)continue;if(s[2]<-S3||s[0]>S3)continue;g.moveTo(...at(s[0],s[1]));g.lineTo(...at(s[2],s[3]))}g.stroke();
   g.beginPath();for(const d of t.dot){if(L&&r()<L*.72)continue;const v=at(d[0],d[1]);g.moveTo(v[0]+d[2],v[1]);g.arc(v[0],v[1],d[2],0,7)}g.fill();
   if(t.kind!=='revert'){g.lineWidth=.45;g.beginPath(); // 重复读取的上下文：层底细线
-    for(let i=0,n=reread(x.usage);i<n;i++)PS.forEach((p,j)=>{const v=F(p,a.z0+wave(p,a.z0,x.id-1)+(i+.6)*rr/n,baseY());j?g.lineTo(...v):g.moveTo(...v)});g.stroke()}
+    for(let i=0,n=Math.min(reread(x.usage),Math.max(1,Math.floor(rr/1.5)));i<n;i++)PS.forEach((p,j)=>{const v=F(p,a.z0+wave(p,a.z0,x.id-1)+(i+.6)*rr/n,baseY());j?g.lineTo(...v):g.moveTo(...v)});g.stroke()}
   g.restore();
   poly(pts);g.strokeStyle=INK;g.lineWidth=hover===x?2.6:.9;if(L>.5&&hover!==x)g.setLineDash([3,2.4]);g.stroke();g.setLineDash([]);
   const c0=F(0,a.z0+wave(0,a.z0,x.id-1),baseY()),c1=F(0,a.z1+wave(0,a.z1,x.id),baseY());g.lineWidth=.9;g.beginPath();g.moveTo(...c0);g.lineTo(...c1);g.stroke();
@@ -257,7 +258,6 @@ function drawRock(){
   const e=P(1,0,ROCK,oy);g.strokeStyle=INK;g.lineWidth=.7;g.beginPath();g.moveTo(e[0]-9,e[1]);g.lineTo(e[0]-9,e[1]+ROCK);
   for(let i=0;i<=10;i++){g.moveTo(e[0]-9,e[1]+i*ROCK/10);g.lineTo(e[0]-(i%5?6:4),e[1]+i*ROCK/10)}g.stroke();
   g.fillStyle=INK;g.font='10.5px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';g.textAlign='center';g.fillText('挖到底 = 烘干一次衣服',CX(),VH-9);
-  pitTop=P(.3,.3,Z(ft),oy);
 }
 function plants(s,z,oy,amount){
   const r=rng(23),n=Math.round(5+amount*30),spots=Array.from({length:n},()=>[r()*s*.9+.03,r()*s*.9+.03,r()]).sort((a,b)=>b[0]+b[1]-a[0]-a[1]);
@@ -271,48 +271,44 @@ function draw(){
   drawRock();
   let z=0,id=-1;
   if(!layout.length||layout[0].live)topFace(0,-1);
-  layout.forEach((a,i)=>{a.base=z;if(a.live&&i)topFace(z,id);drawLayer(a);z=a.z1;id=a.x.id});
+  layout.forEach((a,i)=>{if(i&&(a.live||a.sep>.3))topFace(z,id,!a.live);drawLayer(a);z=a.z1;id=a.x.id});
   if(layout.length&&layout[layout.length-1].h>=.3)topFace(z,id);
   topZ=z;
 }
 
-/* ---------- 金丝雀：这个体块的 agent ---------- */
-const bird={x:0,y:0,dir:-1,air:0,flap:0,visit:0,look:0,ready:false};
-function perch(){return bird.visit>0?pitTop:P(.1,.7,topZ,baseY())}
-function moveBird(dt){
-  const flying=playing&&phase==='gen'&&!calm.matches,T=performance.now()/1000,p=perch();
-  if(bird.visit>0)bird.visit-=dt;
-  const to=flying&&bird.visit<=0?[CX()+Math.sin(T*.9)*74,Math.max(34,P(.5,.5,topZ,baseY())[1]-52)+Math.sin(T*1.7)*12]:p;
-  if(!bird.ready||calm.matches){[bird.x,bird.y]=p;bird.ready=true}
-  const k=1-Math.exp(-dt/(flying?420:260)),dx=(to[0]-bird.x)*k;bird.x+=dx;bird.y+=(to[1]-bird.y)*k;
-  if(Math.abs(dx)>.15)bird.dir=Math.sign(dx);
-  bird.air=flying&&bird.visit<=0||Math.hypot(to[0]-bird.x,to[1]-bird.y)>3?1:0;
-  if(!bird.air){bird.x=to[0];bird.y=to[1]}
-  bird.flap+=dt*.016;
-  bird.look=!bird.air&&!calm.matches&&T%7<1.1?1:0; // 停着时偶尔偏一下头
+/* ---------- 身体语言：体块自己就是 agent ---------- */
+// gap 离开岩体的距离；sep[i] 第 i 层下方裂开的距离；turn 转身
+const body={gap:0,turn:0,sep:[],show:0,beat:0};
+const speaking=i=>nudging()&&i>=done-2&&i<done;
+function moveBody(dt){
+  const n=done+(cur()?1:0),still=calm.matches,gen=playing&&phase==='gen',T=performance.now()/1000,k=still?1:1-Math.exp(-dt/170);
+  if(body.show>0)body.show-=dt;
+  const hi=hover?turns.indexOf(hover):-9,w=(T/1.3%1)*(n+3)-1;let moved=0;
+  const go=(v,to)=>{const d=(to-v)*k;moved=Math.max(moved,Math.abs(d));return Math.abs(to-v)<.02?to:v+d};
+  body.gap=go(body.gap,body.show>0?30:gen?10:still||hi>=0?0:1.6*Math.sin(T*.9)); // 抬起让你看坑 / 用力 / 呼吸
+  body.turn=go(body.turn*60,nudging()?-8:0)/60;
+  for(let i=0;i<n;i++){
+    let to=0;
+    if(hi>=0)to=i&&(i===hi||i===hi+1)?8:0;                       // 指到哪层，就在哪层打开
+    else if(nudging())to=i===done-2?11:i===done-1?5:0;           // 把想说的那两层递出来
+    else if(gen&&!still&&i&&i<done)to=3.6*Math.exp(-Math.pow(i-w,2)/1.4); // 一阵阵向上传
+    body.sep[i]=go(body.sep[i]||0,to)}
+  body.sep.length=n;
+  yaw=Math.max(.61,Math.min(.96,yawU+body.turn));
+  body.beat+=dt;if(moved>.12||(moved>.004&&body.beat>90)){body.beat=0;return true}
+  return false;
 }
 function drawFx(){
   const d=devicePixelRatio||1;b2.setTransform(1,0,0,1,0,0);b2.clearRect(0,0,fx.width,fx.height);b2.setTransform(d*q,0,0,d*q,0,0);
   b2.fillStyle=INK;b2.beginPath();for(const p of drops){b2.moveTo(p.x+p.s,p.y);b2.arc(p.x,p.y,p.s,0,7)}b2.fill();
-  b2.save();b2.translate(bird.x,bird.y);b2.scale(bird.dir*1.15,1.15);b2.lineJoin='round';
-  const parts=[],add=f=>{const p=new Path2D();f(p);parts.push(p)};
-  const lk=bird.look?-1.6:0;
-  if(bird.air){const w=Math.sin(bird.flap);
-    add(p=>{p.moveTo(-5,-1);p.lineTo(-17,-3);p.lineTo(-16,2);p.lineTo(-4,3)});
-    add(p=>{p.moveTo(-3,-1);p.quadraticCurveTo(-9,-10*w-2,-11,-17*w);p.quadraticCurveTo(1,-12*w,5,-1)});
-    add(p=>p.ellipse(0,0,8.5,4.6,-.12,0,7));add(p=>p.arc(8,-3,4,0,7));
-  }else{
-    add(p=>{p.moveTo(-5,-10);p.lineTo(-16,-2);p.lineTo(-13,.5);p.lineTo(-2,-5)});
-    add(p=>p.ellipse(0,-9,8,5.6,-.45,0,7));add(p=>p.arc(5+lk,-15.5,4.2,0,7));
-  }
-  b2.strokeStyle=INK;b2.lineWidth=1.9;
-  if(!bird.air){b2.lineWidth=1;b2.beginPath();b2.moveTo(-1,-4);b2.lineTo(-1,0);b2.lineTo(2,0);b2.moveTo(2,-4);b2.lineTo(2.4,0);b2.lineTo(5,0);b2.stroke();b2.lineWidth=1.9}
-  parts.forEach(p=>b2.stroke(p));b2.fillStyle=YEL;parts.forEach(p=>b2.fill(p));
-  b2.fillStyle=INK;const hx=bird.air?8:5+lk,hy=bird.air?-3:-15.5,s=bird.look?-1:1;
-  b2.beginPath();b2.moveTo(hx+3.6*s,hy-1.4);b2.lineTo(hx+7.6*s,hy+.3);b2.lineTo(hx+3.5*s,hy+1.7);b2.fill();b2.beginPath();b2.arc(hx+1.2*s,hy-1,.8,0,7);b2.fill();
-  if(!bird.air){b2.lineWidth=.8;b2.beginPath();b2.moveTo(3,-10.5);b2.quadraticCurveTo(-1,-5,-9,-5.5);b2.stroke()}
-  b2.restore();
-  const s2=$('say');if(!s2.hidden)s2.style.top=Math.max(8,bird.y*q-40)+'px';
+  const say=$('say'),a=layout[done-1];
+  if(!say.hidden&&a){const l=F(-S3,(a.z0+a.z1)/2,baseY());say.style.top=Math.max(8,l[1]*q-say.offsetHeight/2)+'px';
+    b2.strokeStyle=INK;b2.lineWidth=1.5;b2.beginPath();b2.moveTo(0,l[1]);b2.lineTo(...l);b2.stroke()}
+}
+// 从坑底升起，碰到体块底面就被吸收
+function spawn(){
+  const px=wh=>Math.min(1,wh/DEPTH_WH)*ROCK,dep=px(mined()*SPREAD),s=cutAt(Math.max(0,dep-.01)),v=P(Math.random()*s,Math.random()*s,ROCK-dep,rockY()+ROCK);
+  const dx=v[0]-CX(),tan=Math.tan(yaw);drops.push({x:v[0],y:v[1],to:-Math.abs(dx)*.5*(dx<0?tan:1/tan),v:.045+Math.random()*.04,s:[0,.7,1,1.35][cur().model]});
 }
 const formR=(f,a,k)=>{const w=k/16;let r=k*4*(1+f[1]*(Math.sin(a*2+k*.12)+.6*Math.sin(a*3-1))*w+f[0]*Math.sin(a*11+k*.22)*w);return f[2]?r*(1+f[2]*(Math.sin(a*5+.4)>.55?w:0)):r};
 function formVec(){
@@ -359,11 +355,11 @@ function syncHits(){
 }
 function point(b){const x=b&&b.dataset.i!=='u'?turns[b.dataset.i]:null;if(x!==hover){hover=x;draw()}b?showTip(b):$('tip').hidden=true}
 let drag=null,over='';
-cv.onpointerdown=e=>{drag=[e.clientX,yaw];cv.setPointerCapture(e.pointerId)};
+cv.onpointerdown=e=>{drag=[e.clientX,yawU];cv.setPointerCapture(e.pointerId)};
 cv.onpointerup=cv.onpointercancel=()=>drag=null;
 cv.onpointerleave=()=>{if(!drag){over='';point(null)}};
 cv.onpointermove=e=>{
-  if(drag&&Math.abs(e.clientX-drag[0])>3){yaw=Math.max(.61,Math.min(.96,drag[1]+(e.clientX-drag[0])*.005));bird.ready=false;draw();return}
+  if(drag&&Math.abs(e.clientX-drag[0])>3){yawU=Math.max(.61,Math.min(.96,drag[1]+(e.clientX-drag[0])*.005));return}
   const X=e.offsetX/q,Y=e.offsetY/q;g.save();g.setTransform(1,0,0,1,0,0);
   let hit=null;for(const s of shapes){poly(s.pts);if(g.isPointInPath(X,Y))hit=s.x}g.restore();
   const key=hit?String(turns.indexOf(hit)):Y>rockY()&&Y<VH-20&&Math.abs(X-CX())<110?'u':'';
@@ -396,13 +392,13 @@ function tick(now){
     else if(t>(done?idleMs():300))start();
     if(phase==='gen'&&!calm.matches){
       const rate=Math.sqrt(cur().usage.output_tokens)/150;
-      for(let i=0;i<4;i++)if(Math.random()<rate*dt/16/4&&drops.length<160){const v=P(Math.random(),Math.random(),0,0);drops.push({x:v[0],y:-4,to:v[1],v:.1+Math.random()*.05,s:[0,.7,1,1.4][cur().model]})};
+      for(let i=0;i<4;i++)if(Math.random()<rate*dt/16/4&&drops.length<160)spawn();
     }
   }
-  if(drops.length&&playing){drops=drops.filter(p=>(p.y+=p.v*dt)<baseY()-topZ+p.to)}
+  if(drops.length&&playing){drops=drops.filter(p=>(p.y-=p.v*dt)>baseY()+p.to)}
   const gone=abandoned();
   for(const x of turns){const goal=gone.has(x.id)?1:0,v=loose[x.id]||0;if(v!==goal){loose[x.id]=calm.matches?goal:goal?Math.min(1,v+dt/3500):0;dirty=true}}
-  moveBird(Math.min(50,dt/speed));
+  if(moveBody(Math.min(50,dt/speed))){if(!dirty)draw();syncHits()}
   if(dirty){draw();if(phase==='gen'||uiKey.split(',')[0]!=done)drawForm();ui();if(phase==='gen')syncHits()}
   drawFx();
   requestAnimationFrame(tick);
@@ -417,11 +413,11 @@ $('fillbtn').onclick=()=>toggleFill($('fillbox').hidden);
 addEventListener('keydown',e=>{if(e.key==='Escape'){toggleFill(false);$('tip').hidden=true}});
 function addFill(v){
   fills.push(v);const sum=fills.reduce((s,f)=>s+f,0),hi=mined()*SPREAD;
-  $('fillnote').textContent=sum>hi?`记下了 ${wh(v)}。它比这个项目到现在的用电上限还多，多出的部分不会存起来。`:`记下了 ${wh(v)}。`;bird.visit=4500;draw();
+  $('fillnote').textContent=sum>hi?`记下了 ${wh(v)}。它比这个项目到现在的用电上限还多，多出的部分不会存起来。`:`记下了 ${wh(v)}。`;body.show=4500;draw();
 }
 $('dry').onclick=()=>addFill(DEPTH_WH);
 $('off').onsubmit=e=>{e.preventDefault();addFill($('w').value*$('h').value)};
-function resize(){const r=$('core').getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=fx.width=W*d;cv.height=fx.height=H*d;q=Math.min(W/264,(H-40)/715);VW=W/q;VH=(H-40)/q;bird.ready=false;uiKey='';refresh()}
+function resize(){const r=$('core').getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=fx.width=W*d;cv.height=fx.height=H*d;q=Math.min(W/264,(H-40)/715);VW=W/q;VH=(H-40)/q;uiKey='';refresh()}
 addEventListener('resize',resize);
 $('seek').max=turns.length;resize();requestAnimationFrame(n=>{last=n;tick(n)});
 </script>
