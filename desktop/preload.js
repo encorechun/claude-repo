@@ -5,5 +5,6 @@ contextBridge.exposeInMainWorld('mossWindow', {
   drag: on => ipcRenderer.send('drag', on),
   through: on => ipcRenderer.send('through', on),
   menu: state => ipcRenderer.send('menu', state),
+  onUsage: fn => { ipcRenderer.on('usage', (_e, u) => fn(u)); ipcRenderer.send('ready'); },
   onDo: fn => ipcRenderer.on('do', (_e, what) => fn(what)),
 });

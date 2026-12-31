@@ -9,7 +9,7 @@ import path from 'node:path';
 const here = import.meta.dirname, arch = process.argv[2] || 'arm64', out = path.join(here, 'dist');
 if (!['arm64', 'x64'].includes(arch)) throw new Error('只支持 arm64 或 x64');
 const src = fs.mkdtempSync(path.join(os.tmpdir(), 'moss-')), pkg = JSON.parse(fs.readFileSync(path.join(here, 'package.json')));
-for (const f of ['main.js', 'preload.js']) fs.copyFileSync(path.join(here, f), path.join(src, f));
+for (const f of ['main.js', 'preload.js', 'usage.js']) fs.copyFileSync(path.join(here, f), path.join(src, f));
 fs.copyFileSync(path.join(here, '..', 'pixel.html'), path.join(src, 'pixel.html'));
 const { name, productName, version, main } = pkg;
 fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ name, productName, version, main }));

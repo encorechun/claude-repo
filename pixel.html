@@ -126,9 +126,15 @@ const $=id=>document.getElementById(id),calm=matchMedia('(prefers-reduced-motion
 const turns=RAW,slider=null;
 let done=0,prog=0,phase='idle',t=0,playing=false,speed=1,last=0;
 let filled=0,fillShown=0; // 已回填的电量，和画面上正在长回去的量
-const cur=()=>phase==='gen'?turns[done]:null;
+/* 真实用量（只在桌面悬浮窗里）：goal 是今天的总量，shown 是画面追到的位置。
+   一块地的水够用 LAND_WH；用完就换下一块，1 块代表的量始终不变 */
+const LAND_WH=1729*PER.water/WATER_L*1000;
+let live=null;
+const plot=()=>Math.floor(live.shown/LAND_WH);
+const cur=()=>!live&&phase==='gen'?turns[done]:null;
 const genMs=x=>2600+x.usage.output_tokens*.9;
-const used=()=>turns.slice(0,done).reduce((s,x)=>s+wh(x.usage),0)+(cur()?wh(cur().usage)*prog:0);
+const today=()=>live?live.shown:used();
+const used=()=>live?live.shown-plot()*LAND_WH:turns.slice(0,done).reduce((s,x)=>s+wh(x.usage),0)+(cur()?wh(cur().usage)*prog:0);
 
 /* ---------- 地块 ---------- */
 const NAMES=['','ground','soil','rock','coal','water','gas','power','wall','void','duct'],M={};NAMES.forEach((n,i)=>M[n]=i);
@@ -190,7 +196,7 @@ const SPD={coal:1,water:1,gas:c0.gasV,power:1},head={},tail={};for(const k in PA
 let since=0,lit=0,duty=2,movers=[];
 function flow(step){
   const on=phase==='gen',n=count(used());
-  if(on){since+=step;duty=Math.max(1,Math.min(4,Math.round(cur().usage.output_tokens/1000)))} else since=0; // 生成得越多，送得越密
+  if(on){since+=step;duty=Math.max(1,Math.min(4,Math.round((live?live.last:cur().usage.output_tokens)/1000)))} else since=0; // 生成得越多，送得越密
   for(const k in PATH){const go=on&&(k!=='power'||since>4);
     if(go){if(tail[k])head[k]=tail[k]=0;head[k]+=SPD[k]*step}
     else if(head[k]){tail[k]+=SPD[k]*step;if(tail[k]>=PATH[k].length)head[k]=tail[k]=0}}
@@ -288,20 +294,23 @@ function drawForm(){
 const amt=(v,u)=>(v>=100?Math.round(v):v>=10?v.toFixed(1):v.toFixed(2))+' '+u;
 function speak(e,n){
   const f=refill(e);
+  if(live&&!live.found)return'没有找到 Claude Code 的记录。在这台 Mac 上用一次就会出现。';
+  if(live&&!live.shown)return live.busy?'Claude 开始工作了，等第一次用量。':'今天还没有用 Claude Code。煤、水和气都还在。';
   if(!e)return'煤、水和气都还在。按播放，开始创作。';
   if(filled&&f>=.99)return'坑里长出了草。用掉的煤、水和气没有回来。';
   if(filled&&fillShown<filled-.01)return'草正从坑边往里长。';
+  if(live)return`${phase==='gen'?'Claude 正在工作':'Claude 停下了'}。今天用到第 ${plot()+1} 块地，水用完就换下一块。`;
   if(done>=turns.length)return`这个项目用掉了 ${amt(COAL_G*e/1000,'克')}煤和 ${amt(WATER_L*e/1000,'升')}水。`;
   if(phase==='gen')return'煤、水和气正在送往电厂，电送进机房。';
   return'机房停了，用掉的留在这里。';
 }
 let uiKey='';
 function ui(){
-  const e=used(),n=need(e),s=speak(e,n);if($('say').textContent!==s)$('say').textContent=s;
+  const s=speak(used()),e=today(),n=need(e);if($('say').textContent!==s)$('say').textContent=s;
   const rows=[['coal','煤',n.coal,amt(COAL_G*e/1000,'克')],['water','水',n.water,amt(WATER_L*e/1000,'升')],['gas','天然气',n.gas,amt(GAS_L*e/1000,'升')]];
   if(!$('use').children.length)for(const[k,nm]of rows){const d=document.createElement('dt');d.textContent=nm;d.style.setProperty('--c',RES[k].split(' ')[0]);$('use').append(d,document.createElement('dd'),document.createElement('dd'))}
   rows.forEach((r,i)=>{$('use').children[i*3+1].textContent=(r[2]?'−':'')+r[2]+' 块';$('use').children[i*3+2].textContent=r[3]});
-  $('fillbtn').disabled=!e;
+  $('fillbtn').disabled=!e;$('play2').hidden=!window.mossWindow||!!live;
   $('play').textContent=$('play2').textContent=playing?'暂停':done>=turns.length?'重播':'播放';
   const key=[done,phase].join();if(key===uiKey)return;uiKey=key;
   const log=$('log');log.textContent='';turns.slice(0,done+(cur()?1:0)).forEach((x,i)=>{const d=document.createElement('div');d.className='turn'+(i<done-1?' old':'');const a=document.createElement('p'),b=document.createElement('p');a.textContent=x.ask;b.className='ai';b.textContent=i===done?'正在生成…':x.ans;d.append(a,b);log.append(d)});
@@ -317,8 +326,12 @@ function tick(now){
     if(phase==='gen'){prog=Math.min(1,t/genMs(cur()));drawForm();if(prog>=1){done++;phase='idle';t=prog=0;const end=done>=turns.length;if(end||speed===1)tell(end?`${done} 轮都做完了`:`第 ${done} 轮做完了`,end?5000:1400)}}
     else if(done>=turns.length)playing=false;
     else if(t>(done?1500:300)){phase='gen';t=prog=0}}
+  if(live){const a=plot();
+    if(live.shown<live.goal)live.shown=calm.matches?live.goal:Math.min(live.goal,live.shown+live.rate*real);
+    phase=live.busy||live.shown<live.goal?'gen':'idle';
+    if(plot()>a){filled=fillShown=0;tell(`第 ${a+1} 块地的水用完了`,4000)}}
   if(fillShown!==filled)fillShown=calm.matches?filled:fillShown<filled?Math.min(filled,fillShown+Math.max(used(),1)*real/2600):filled;
-  acc+=real;if(acc>=110){acc=0;if(playing||phase!=='gen'){beat++;if(!calm.matches)shim=beat>>4;land.step();pet.step()}draw();ui()} // 每秒约 9 格，像素动画的节奏
+  acc+=real;if(acc>=110){acc=0;if(live||playing||phase!=='gen'){beat++;if(!calm.matches)shim=beat>>4;land.step();pet.step()}draw();ui()} // 每秒约 9 格，像素动画的节奏
   requestAnimationFrame(tick);
 }
 const still=()=>{land.still();pet.still();hush()};
@@ -336,7 +349,7 @@ $('off').onsubmit=e=>{e.preventDefault();addFill($('w').value*$('h').value)};
 let bubT=0,over=false;
 const tell=(txt,ms)=>{if(open||over)return;$('bub').textContent=txt;$('bub').hidden=false;clearTimeout(bubT);if(ms)bubT=setTimeout(hush,ms)};
 function hush(){clearTimeout(bubT);if(!over)$('bub').hidden=true}
-const total=()=>{const e=used();return e?`用了 ${amt(WATER_L*e/1000,'升')}水、${amt(COAL_G*e/1000,'克')}煤`:'还没开始用'};
+const total=()=>{const e=today();return e?`${live?'今天':''}用了 ${amt(WATER_L*e/1000,'升')}水、${amt(COAL_G*e/1000,'克')}煤`:'还没开始用'};
 $('mini').onpointerenter=$('mini').onfocus=()=>{over=false;tell(total());over=true};
 $('mini').onpointerleave=$('mini').onblur=()=>{over=false;hush()};
 function toggle(o){open=o;over=false;hush();toggleFill(false);$('core').hidden=!o;$('mini').hidden=o;draw(true);(o?$('fold'):$('mini')).focus({preventScroll:true});if(!o){over=false;hush()}}
@@ -348,7 +361,7 @@ function resize(){const d=devicePixelRatio||1,s=Math.max(1,Math.round(d)),k=big?
 $('size').onclick=()=>{big=!big;resize()};addEventListener('resize',resize);
 /* 桌面悬浮窗（desktop/）：拖动、点击穿透、右键菜单。在浏览器里打开时这段不运行 */
 if(window.mossWindow){const desk=mossWindow;
-  document.documentElement.classList.add('desk');$('play2').hidden=false;$('play2').onclick=()=>$('play').click();
+  document.documentElement.classList.add('desk');$('play2').onclick=()=>$('play').click();
   let from=null,moved=false,thru=null;
   const fit=()=>open?desk.size($('core').offsetWidth,$('core').scrollHeight+4):desk.size(Math.max(240,$('mini').offsetWidth),$('mini').offsetHeight+20);
   new ResizeObserver(fit).observe($('side'));
@@ -359,8 +372,16 @@ if(window.mossWindow){const desk=mossWindow;
     for(const n of['pointerup','pointercancel'])el.addEventListener(n,()=>{if(moved)desk.drag(false);from=null});
     el.addEventListener('click',e=>{if(moved){moved=false;e.stopImmediatePropagation()}},true)}
   addEventListener('mousemove',e=>{if(!from)pass(!open&&!pet.hit(e))}); // 透明的地方点得到后面的窗口
-  addEventListener('contextmenu',e=>{e.preventDefault();desk.menu({playing,done,total:turns.length,speed,open})});
-  desk.onDo(w=>w==='toggle'?toggle(!open):$(w==='speed'?'speed':'play').click());
+  addEventListener('contextmenu',e=>{e.preventDefault();desk.menu({live:!!live,playing,done,total:turns.length,speed,open})});
+  let got=null,demo=false;
+  const zero=()=>{playing=false;phase='idle';done=0;t=prog=0;filled=fillShown=0;speed=1;$('speed').textContent='1×';still()};
+  const take=u=>{got=u;if(demo)return;const goal=wh(u.usage),first=!live||live.day!==u.day;
+    if(first){zero();live={shown:goal,turns:u.turns}} // 刚打开或过了午夜：直接到现在的量，不重播
+    const ended=u.turns>live.turns;Object.assign(live,{found:u.found,day:u.day,goal,busy:u.busy,last:u.last,turns:u.turns});
+    live.rate=Math.max(0,goal-live.shown)/4000;if(ended)tell('这一轮做完了',2500);if(first)refresh()};
+  desk.onUsage(take);
+  const source=()=>{demo=!demo;live=null;zero();if(demo){playing=true;refresh()}else if(got)take(got)};
+  desk.onDo(w=>w==='source'?source():w==='toggle'?toggle(!open):$(w==='speed'?'speed':'play').click());
 }
 resize();requestAnimationFrame(n=>{last=n;tick(n)});
 </script>

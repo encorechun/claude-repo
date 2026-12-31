@@ -1,9 +1,15 @@
 // 苔地的桌面悬浮窗：透明、无框、始终在最前面。画面和逻辑都在 pixel.html
-const { app, BrowserWindow, Menu, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, screen, session } = require('electron');
 const path = require('path'), fs = require('fs');
+const { createUsage } = require('./usage');
 const PAGE = [path.join(__dirname, 'pixel.html'), path.join(__dirname, '..', 'pixel.html')].find(p => fs.existsSync(p)); // 打包后在旁边，开发时在上一层
 const SAVE = () => path.join(app.getPath('userData'), 'place.json');
 let win, drag = null;
+
+// 不联网：关掉 Chromium 自带的后台更新，再把所有域名指向无效地址
+for (const k of ['disable-component-update', 'disable-background-networking', 'disable-domain-reliability', 'no-pings']) app.commandLine.appendSwitch(k);
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
+app.commandLine.appendSwitch('no-proxy-server');
 
 // 记住的是右下角：展开和收起时右下角不动
 function loadCorner() {
@@ -41,6 +47,15 @@ function create() {
   win.once('ready-to-show', () => win.showInactive()); // 出现时不抢走输入焦点
 }
 
+// 每秒看一眼正在写的记录，每 5 秒找一次新的；有变化才告诉页面
+const usage = createUsage();
+let sent = '', now = null, n = 0;
+async function watch() {
+  try { now = await usage.scan(n++ % 5 === 0); tellPage(); } catch {}
+  setTimeout(watch, 1000);
+}
+function tellPage(force) { const k = JSON.stringify(now); if (win && now && (force || k !== sent)) { sent = k; win.webContents.send('usage', now); } }
+
 const mine = e => win && e.sender === win.webContents;
 ipcMain.on('size', (e, w, h) => {
   if (!mine(e) || !(w > 0 && h > 0)) return;
@@ -56,14 +71,15 @@ ipcMain.on('drag', (e, on) => {
 });
 // 透明的地方让鼠标穿过去。Linux 上穿透后收不到移动事件，所以不启用
 ipcMain.on('through', (e, on) => { if (mine(e) && process.platform !== 'linux') win.setIgnoreMouseEvents(!!on, { forward: true }); });
+ipcMain.on('ready', e => { if (mine(e)) tellPage(true); });
 ipcMain.on('menu', (e, s) => {
   if (!mine(e)) return;
   const go = what => () => win && win.webContents.send('do', what);
   Menu.buildFromTemplate([
-    { label: '模拟数据，还没接真实用量', enabled: false },
+    { label: s.live ? '今天的 Claude Code 用量' : '模拟演示', enabled: false },
+    { label: s.live ? '看模拟演示' : '看真实用量', click: go('source') },
     { type: 'separator' },
-    { label: s.playing ? '暂停' : s.done >= s.total ? '重播' : '播放', click: go('play') },
-    { label: `速度 ${s.speed}×`, click: go('speed') },
+    ...s.live ? [] : [{ label: s.playing ? '暂停' : s.done >= s.total ? '重播' : '播放', click: go('play') }, { label: `速度 ${s.speed}×`, click: go('speed') }],
     { label: s.open ? '收起' : '展开', click: go('toggle') },
     { type: 'separator' },
     { label: '放回右下角', click: () => { try { fs.rmSync(SAVE()); } catch {} const c = loadCorner(), b = win.getBounds(); place(c.x, c.y, b.width, b.height); } },
@@ -73,7 +89,7 @@ ipcMain.on('menu', (e, s) => {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.whenReady().then(() => { create(); screen.on('display-metrics-changed', () => { if (win) { const c = loadCorner(), b = win.getBounds(); place(c.x, c.y, b.width, b.height); } }); });
+  app.whenReady().then(() => { session.defaultSession.setSpellCheckerEnabled(false); session.defaultSession.setSpellCheckerLanguages([]); create(); watch(); screen.on('display-metrics-changed', () => { if (win) { const c = loadCorner(), b = win.getBounds(); place(c.x, c.y, b.width, b.height); } }); });
   app.on('activate', () => { if (!win) create(); else win.showInactive(); });
   app.on('window-all-closed', () => app.quit());
 }
