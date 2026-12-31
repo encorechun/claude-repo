@@ -39,12 +39,32 @@ function createUsage({ dirs = roots(), now = Date.now } = {}) {
     const first = !f.seen; f.seen = true;
     if (size < f.pos) f.pos = 0; // 文件被重写
     if (size === f.pos) return;
+    await lines(p, f.pos, size, l => { f.pos += l.length + 1; line(l, f, first); });
+  }
+  async function lines(p, start, size, fn) {
     let rest = [];
-    for await (const chunk of fs.createReadStream(p, { start: f.pos, end: size - 1, highWaterMark: 1 << 20 })) {
+    for await (const chunk of fs.createReadStream(p, { start, end: size - 1, highWaterMark: 1 << 20 })) {
       let a = 0, b;
-      while ((b = chunk.indexOf(10, a)) >= 0) { rest.push(chunk.subarray(a, b)); const l = Buffer.concat(rest); rest = []; f.pos += l.length + 1; line(l, f, first); a = b + 1; }
+      while ((b = chunk.indexOf(10, a)) >= 0) { rest.push(chunk.subarray(a, b)); const l = Buffer.concat(rest); rest = []; fn(l); a = b + 1; }
       if (a < chunk.length) rest.push(chunk.subarray(a)); // 没写完的一行，下次再读
     }
+  }
+  // 今天之前 n 天里，每个用过的日子各用了多少
+  async function history(n) {
+    const end = midnight(now()), from = new Date(end).setDate(new Date(end).getDate() - n), seen = new Map(), list = [];
+    for (const d of dirs) await walk(d, list);
+    for (const p of list) try {
+      const s = await fs.promises.stat(p); if (s.mtimeMs < from || !s.size) continue;
+      await lines(p, 0, s.size, buf => {
+        if (!buf.includes('"type":"assistant"')) return;
+        let d; try { d = JSON.parse(buf.toString('utf8')); } catch { return; }
+        const at = Date.parse(d.timestamp), u = d.type === 'assistant' && d.message && d.message.usage; if (!u || !(at >= from && at < end)) return;
+        const id = d.message.id || d.uuid, c = seen.get(id) || { day: midnight(at), ...blank() };
+        for (const k of KEYS) c[k] = Math.max(c[k], Number(u[k]) || 0); seen.set(id, c);
+      });
+    } catch {}
+    const by = new Map(); for (const c of seen.values()) { const t = by.get(c.day) || blank(); for (const k of KEYS) t[k] += c[k]; by.set(c.day, t); }
+    return [...by.values()];
   }
   async function scan(full = true) {
     if (midnight(now()) !== day) { day = midnight(now()); files = new Map(); calls = new Map(); sum = blank(); full = true; }
@@ -60,6 +80,6 @@ function createUsage({ dirs = roots(), now = Date.now } = {}) {
     const busy = [...files.values()].some(f => f.busy && now() - Math.max(f.at, f.mtime || 0) < QUIET);
     return { found, day, usage: { ...sum }, calls: calls.size, turns, busy, last };
   }
-  return { scan };
+  return { scan, history };
 }
 module.exports = { createUsage };

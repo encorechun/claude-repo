@@ -49,12 +49,22 @@ function create() {
 
 // 每秒看一眼正在写的记录，每 5 秒找一次新的；有变化才告诉页面
 const usage = createUsage();
-let sent = '', now = null, n = 0;
+let sent = '', now = null, n = 0, days = [];
+// 水库大小按最近两周的用量定一次，然后锁定，只有手动重设才会变
+const SCALE = () => path.join(app.getPath('userData'), 'scale.json');
+const okScale = s => s && s.k > 0 && s.typical > 0 && Number.isFinite(s.k + s.typical) ? { k: s.k, typical: s.typical } : null;
+let scale = null;
+async function rescale() { const d = await usage.history(14); if (d.length < 3) return win && win.webContents.send('do', 'few'); days = d; scale = null; tellPage(); }
 async function watch() {
-  try { now = await usage.scan(n++ % 5 === 0); tellPage(); } catch {}
+  try {
+    if (!n) { try { scale = okScale(JSON.parse(fs.readFileSync(SCALE(), 'utf8'))); } catch {} }
+    const next = await usage.scan(n++ % 5 === 0);
+    if (!scale && (!now || now.day !== next.day)) days = await usage.history(14); // 还没定刻度：启动时和每天开始时看一次
+    now = next; tellPage();
+  } catch {}
   setTimeout(watch, 1000);
 }
-function tellPage(force) { const k = JSON.stringify(now); if (win && now && (force || k !== sent)) { sent = k; win.webContents.send('usage', now); } }
+function tellPage(force) { if (!win || !now) return; const m = { ...now, scale, days: scale ? [] : days }, k = JSON.stringify(m); if (force || k !== sent) { sent = k; win.webContents.send('usage', m); } }
 
 const mine = e => win && e.sender === win.webContents;
 ipcMain.on('size', (e, w, h) => {
@@ -71,6 +81,7 @@ ipcMain.on('drag', (e, on) => {
 });
 // 透明的地方让鼠标穿过去。Linux 上穿透后收不到移动事件，所以不启用
 ipcMain.on('through', (e, on) => { if (mine(e) && process.platform !== 'linux') win.setIgnoreMouseEvents(!!on, { forward: true }); });
+ipcMain.on('scale', (e, s) => { if (mine(e) && !scale && (scale = okScale(s))) try { fs.writeFileSync(SCALE(), JSON.stringify(scale)); } catch {} });
 ipcMain.on('ready', e => { if (mine(e)) tellPage(true); });
 ipcMain.on('menu', (e, s) => {
   if (!mine(e)) return;
@@ -79,7 +90,7 @@ ipcMain.on('menu', (e, s) => {
     { label: s.live ? '今天的 Claude Code 用量' : '模拟演示', enabled: false },
     { label: s.live ? '看模拟演示' : '看真实用量', click: go('source') },
     { type: 'separator' },
-    ...s.live ? [] : [{ label: s.playing ? '暂停' : s.done >= s.total ? '重播' : '播放', click: go('play') }, { label: `速度 ${s.speed}×`, click: go('speed') }],
+    ...s.live ? [{ label: '按最近用量重设水库', click: () => rescale().catch(() => {}) }] : [{ label: s.playing ? '暂停' : s.done >= s.total ? '重播' : '播放', click: go('play') }, { label: `速度 ${s.speed}×`, click: go('speed') }],
     { label: s.open ? '收起' : '展开', click: go('toggle') },
     { type: 'separator' },
     { label: '放回右下角', click: () => { try { fs.rmSync(SAVE()); } catch {} const c = loadCorner(), b = win.getBounds(); place(c.x, c.y, b.width, b.height); } },

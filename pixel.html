@@ -51,7 +51,7 @@ input[type=range]{accent-color:var(--ink)}
 /* 桌面悬浮窗里：只留地块，背景透明 */
 .desk,.desk body{background:transparent;overflow:hidden}.desk #work{display:none}.desk body{display:block;user-select:none}
 .desk #side{position:fixed;right:0;bottom:0;padding:0!important;min-width:0;justify-items:end}
-.desk #core{max-height:100dvh}.desk #cv,.desk #mini{cursor:grab}
+.desk #core{max-height:100dvh}.desk #mini:focus-visible{outline:none}.desk #cv,.desk #mini{cursor:grab}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#work{height:auto;min-height:0}#stage{display:none}#desk{grid-template-columns:1fr}#side{padding:8px;justify-self:center;justify-items:center}#log{border:0;padding:14px}#bar{padding:8px 12px;gap:8px}}
 </style>
 </head>
@@ -74,7 +74,7 @@ input[type=range]{accent-color:var(--ink)}
   <canvas id="cv" role="img" aria-label="一块长着苔草的地：左边是露天煤矿，右边是水库，地下是天然气"></canvas>
   <p id="say" role="status"></p>
   <dl id="use"></dl>
-  <p id="est">1 块 = 煤 0.1 克 / 水 0.5 毫升 / 气 0.05 升<br>估算值，实际可能是一半到两倍</p>
+  <p id="est"><span id="unit"></span><br>估算值，实际可能是一半到两倍</p>
   <div id="fillbox" hidden>
     <p>记下你在 AI 之外省的电。草会在坑里长回来，煤、水和气不会。</p>
     <button id="dry">这次衣服晾干，没用烘干机</button>
@@ -92,7 +92,8 @@ const wh=u=>Object.keys(RATE).reduce((s,k)=>s+(u[k]||0)*RATE[k]/1e6,0);
 const COAL_G=80,WATER_L=4.88,GAS_L=84,DRY_WH=2150;
 // 每个方块代表多少。三种资源各用各的比例，好让每一种的变化都看得见，所以不同颜色之间不能比多少
 const PER={coal:.1,water:.0005,gas:.05}; // 克、升、升（常压）
-const need=e=>({coal:Math.round(COAL_G*e/1000/PER.coal),water:Math.round(WATER_L*e/1000/PER.water),gas:Math.round(GAS_L*e/1000/PER.gas)});
+let K=1; // 个人刻度：三种资源一起放大的倍数，模拟演示时是 1
+const need=e=>({coal:Math.round(COAL_G*e/1000/PER.coal/K),water:Math.round(WATER_L*e/1000/PER.water/K),gas:Math.round(GAS_L*e/1000/PER.gas/K)});
 
 /* ---------- 模拟数据：usage 字段名与 Claude Code 记录一致 ---------- */
 // [用户说, AI 做了什么, 模型大小, 新输入k, 写缓存k, 读缓存k, 输出k, [褶皱,起伏,断裂], 选项]
@@ -127,17 +128,18 @@ const turns=RAW,slider=null;
 let done=0,prog=0,phase='idle',t=0,playing=false,speed=1,last=0;
 let filled=0,fillShown=0; // 已回填的电量，和画面上正在长回去的量
 /* 真实用量（只在桌面悬浮窗里）：goal 是今天的总量，shown 是画面追到的位置。
-   一块地的水够用 LAND_WH；用完就换下一块，1 块代表的量始终不变 */
-const LAND_WH=1729*PER.water/WATER_L*1000;
+   始终只有一块地。刻度按平常一天的用量定一次就锁定，让平常一天约用掉半个水库 */
+const LAND_WH=1729*PER.water/WATER_L*1000,STEPS=[.1,.2,.5,1,2,5,10,20,50,100,200,500]; // 1 块水可以代表的毫升数
 let live=null;
-const plot=()=>Math.floor(live.shown/LAND_WH);
+const pick=wh=>STEPS.map(m=>m/1000/PER.water).reduce((a,b)=>Math.abs(Math.log(wh/LAND_WH/b/.5))<Math.abs(Math.log(wh/LAND_WH/a/.5))?b:a);
+const full=()=>LAND_WH*K,excess=()=>live?Math.max(0,live.shown/full()-1):0; // 见底以后又超出多少
 const cur=()=>!live&&phase==='gen'?turns[done]:null;
 const genMs=x=>2600+x.usage.output_tokens*.9;
 const today=()=>live?live.shown:used();
-const used=()=>live?live.shown-plot()*LAND_WH:turns.slice(0,done).reduce((s,x)=>s+wh(x.usage),0)+(cur()?wh(cur().usage)*prog:0);
+const used=()=>live?Math.min(live.shown,full()):turns.slice(0,done).reduce((s,x)=>s+wh(x.usage),0)+(cur()?wh(cur().usage)*prog:0);
 
 /* ---------- 地块 ---------- */
-const NAMES=['','ground','soil','rock','coal','water','gas','power','wall','void','duct'],M={};NAMES.forEach((n,i)=>M[n]=i);
+const NAMES=['','ground','soil','rock','coal','water','gas','power','wall','void','duct','bed','straw'],M={};NAMES.forEach((n,i)=>M[n]=i);
 const hs=(i,j,k)=>{let n=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(k,2147483647)|0;n=Math.imul(n^n>>>13,1274126177);return((n^n>>>16)>>>0)/4294967296};
 const refill=e=>e>0?Math.min(1,fillShown/e):0;
 // 两块地：展开的大地，和收起时的小地。布局一样，小地的 1 块相当于大地的 8 块
@@ -159,7 +161,7 @@ let beat=0,shim=0;
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),INK=hex('#1f2f2b');
 const mix=(a,b,k)=>a.map((q,i)=>Math.round(q+(b[i]-q)*k)),WHITE=[255,255,255],DARK=hex('#1b1622');
 const RES={coal:'#3a3b4a #282936 #1a1b26',water:'#58c4f0 #33a5dc #2085bb',gas:'#ff9d6c #f07f4a #cf6230',power:'#ffe04a #f5c91a #d6a800',wall:'#fffdf5 #ebe8dc #c9c6b8'},
- LAND={ground:'#a9c77a #8bab5e #6f8e49',soil:'#c79d74 #b0855d #916a48',rock:'#a3aca8 #8b9692 #727d7a',duct:'#c79d74 #b0855d #916a48',void:'#dadfd8 #d4d9d1 #ccd1c9'};
+ LAND={ground:'#a9c77a #8bab5e #6f8e49',soil:'#c79d74 #b0855d #916a48',rock:'#a3aca8 #8b9692 #727d7a',duct:'#c79d74 #b0855d #916a48',bed:'#dcc49c #c4a880 #a88c66',straw:'#dcc878 #c0a858 #9c8644',void:'#dadfd8 #d4d9d1 #ccd1c9'};
 const Q=[]; // 每种材料六个色：顶 左 右 线 深 亮
 for(const k in RES){const[a,b,c]=RES[k].split(' ').map(hex);Q[M[k]]=[a,b,c,mix(a,WHITE,k==='wall'?1:.3),mix(c,DARK,.22),mix(a,WHITE,k==='wall'?1:.6)]}
 for(const k in LAND){const[a,b,c]=LAND[k].split(' ').map(hex);Q[M[k]]=[a,b,c,b,mix(c,DARK,.2),mix(a,WHITE,.6)]}
@@ -189,6 +191,9 @@ const base=new Uint8Array(S*S*Z);
  for(const c of GASC)p(...c,'gas');for(let x=wx0;x<wx1;x++)for(let y=0;y<wy;y++)base[id(x,y,TOP-1)]=0;for(const c of WATC)p(...c,'water');
  for(const k in PATH)for(const c of PATH[k])if((c[2]===TOP-1||k==='gas')&&!inPit(...c))p(...c,'duct');
  const[a,b,w,h]=c0.plant,[e,f,q,t]=c0.stack,[i,j,m,n,l]=c0.dc;box(a,b,w,w,TOP,h);box(e,f,q,q,TOP+h,t);box(i,j,m,n,TOP,l)}
+// 见底以后，草从水库边往外一圈圈枯黄；超出一整个水库时全部枯黄
+const DRY=[];for(let x=0;x<S;x++)for(let y=0;y<S;y++)if(base[id(x,y,TOP-1)]===M.ground)DRY.push([x,y,Math.hypot(Math.max(0,wx0-x),Math.max(0,y-wy+1))+hs(x,y,9)*2.4*S/32]);DRY.sort((a,b)=>a[2]-b[2]);
+const dryN=()=>Math.round(Math.min(1,excess())*DRY.length);
 const count=e=>{const n=need(e);for(const k in n)n[k]=Math.round(n[k]/c0.per);return n};
 const moss=new Uint8Array(S*S),mossN=e=>Math.round(refill(e)*PITC.length); // 坑里哪些位置长了草
 /* 一次生成的先后：取料 → 送到电厂 → 冒汽 → 送电 → 机房逐排亮起；停下时按同样的顺序走空 */
@@ -197,7 +202,7 @@ let since=0,lit=0,duty=2,movers=[];
 function flow(step){
   const on=phase==='gen',n=count(used());
   if(on){since+=step;duty=Math.max(1,Math.min(4,Math.round((live?live.last:cur().usage.output_tokens)/1000)))} else since=0; // 生成得越多，送得越密
-  for(const k in PATH){const go=on&&(k!=='power'||since>4);
+  for(const k in PATH){const go=on&&(k!=='power'||since>4)&&(k!=='water'||n.water<WATC.length); // 见底就没有水可送
     if(go){if(tail[k])head[k]=tail[k]=0;head[k]+=SPD[k]*step}
     else if(head[k]){tail[k]+=SPD[k]*step;if(tail[k]>=PATH[k].length)head[k]=tail[k]=0}}
   lit=Math.max(0,Math.min(5,lit+(on?since>9?step:0:-step)));
@@ -210,6 +215,8 @@ function build(e){
   v.set(base);const n=count(e);moss.fill(0);for(let i=0,k=mossN(e);i<k;i++)moss[PITC[i][0]+PITC[i][1]*S]=1;
   for(let i=0;i<n.gas;i++)v[id(...GASC[i])]=M.void;for(let i=0;i<n.water;i++)v[id(...WATC[i])]=0;
   for(let i=0;i<Math.min(n.coal,COAC.length);i++)v[id(...COAC[i])]=0;
+  for(let x=wx0;x<wx1;x++)for(let y=0;y<wy;y++)if(!v[id(x,y,wz)])v[id(x,y,wz-1)]=M.bed;
+  for(let i=0,k=dryN();i<k;i++)v[id(DRY[i][0],DRY[i][1],TOP-1)]=M.straw;
   for(const k in PATH){const P=PATH[k];
     if(calm.matches){if(phase==='gen')for(const c of P)v[id(...c)]=M[k];continue}
     for(let i=tail[k];i<Math.min(head[k],P.length);i++)if((((head[k]-i)%6)+6)%6<duty)v[id(...P[i])]=M[k]}
@@ -236,8 +243,12 @@ function render(){
     const h=hs(a,b,c),mid=ax===1||ax===2,rd=raw-1,up=i-PW,dn=i+PW;let k=f;
     if(f===0){const edge=hm[up]&&!hf[up]&&hc[up]!==q;
       if(m===M.water){const h=hs(a,b,c*31+shim);if(h>.9&&dy===2&&ax<(h>.96?3:2))k=5}
-      else if(WHOLE[m]&&edge)k=3;else if(m===M.ground&&h>.95&&dy===1&&ax<1)k=3;
+      else if(WHOLE[m]&&edge)k=3;else if((m===M.ground||m===M.straw)&&h>.95&&dy===1&&ax<1)k=3;
       if(hm[dn]&&hf[dn]&&(hc[dn]/(S*S)|0)<=c)k=5;if(hm[up]&&hf[up]&&(hc[up]/(S*S)|0)===c+1)k=4;
+      if(m===M.bed){ // 干裂的泥：按平面位置分成不规则的块，块与块之间画缝
+        const su=(raw-H5+(a+b)*2+.5)/2,w=(px+.5-ox)/U,wx=(su+w)/2,wy2=(su-w)/2,G=S>16?3.1:2.2;let d1=9,d2=9;
+        for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const gi=Math.floor(wx/G)+i,gj=Math.floor(wy2/G)+j,q=Math.hypot(wx-(gi+.15+hs(gi,gj,7)*.7)*G,wy2-(gj+.15+hs(gi,gj,8)*.7)*G);if(q<d1){d2=d1;d1=q}else if(q<d2)d2=q}
+        if(d2-d1<.3)k=4}
     }else if(WHOLE[m]){if(dy>=H5-1||ax===U-1&&m!==M.power)k=3}
     else if(m===M.soil){const w=h*97%1;if(mid&&rd===Math.floor(h*4))k=w<.3?4:w>.92?5:k}
     else if(m===M.rock){if(h>.95&&mid&&rd===2)k=4}
@@ -261,7 +272,7 @@ function drawSteam(){
 let drawn='';
 function draw(force){
   const e=used(),n=count(e),live=phase==='gen'||lit>0||puffs.length||movers.length||Object.values(head).some(Boolean);
-  const key=[n.coal,n.water,n.gas,mossN(e),phase,shim,live&&!calm.matches?beat:0].join();
+  const key=[n.coal,n.water,n.gas,K,dryN(),mossN(e),phase,shim,live&&!calm.matches?beat:0].join();
   if(key===drawn&&!force)return;drawn=key;build(e);render();drawSteam();lg.putImageData(im,0,0);
   g.imageSmoothingEnabled=false;g.clearRect(0,0,cv.width,cv.height);g.drawImage(low,0,0,cv.width,cv.height);
 }
@@ -292,6 +303,7 @@ function drawForm(){
 
 /* ---------- 文字 ---------- */
 const amt=(v,u)=>(v>=100?Math.round(v):v>=10?v.toFixed(1):v.toFixed(2))+' '+u;
+const litre=e=>amt(WATER_L*e/1000,'升'),num=v=>+v.toPrecision(3);
 function speak(e,n){
   const f=refill(e);
   if(live&&!live.found)return'没有找到 Claude Code 的记录。在这台 Mac 上用一次就会出现。';
@@ -299,7 +311,9 @@ function speak(e,n){
   if(!e)return'煤、水和气都还在。按播放，开始创作。';
   if(filled&&f>=.99)return'坑里长出了草。用掉的煤、水和气没有回来。';
   if(filled&&fillShown<filled-.01)return'草正从坑边往里长。';
-  if(live)return`${phase==='gen'?'Claude 正在工作':'Claude 停下了'}。今天用到第 ${plot()+1} 块地，水用完就换下一块。`;
+  if(live){const a=litre(live.shown),r=live.typical?live.shown/live.typical:0;
+    if(e>=full())return`水库见底了。今天用了 ${a}水${r?`，是平常的 ${r.toFixed(1)} 倍`:''}。`;
+    return live.typical?`${phase==='gen'?'Claude 正在工作。':''}今天用了 ${a}水，平常一天约 ${litre(live.typical)}。`:`今天用了 ${a}水。记录满三天后，会按你的用量定水库大小。`}
   if(done>=turns.length)return`这个项目用掉了 ${amt(COAL_G*e/1000,'克')}煤和 ${amt(WATER_L*e/1000,'升')}水。`;
   if(phase==='gen')return'煤、水和气正在送往电厂，电送进机房。';
   return'机房停了，用掉的留在这里。';
@@ -310,6 +324,7 @@ function ui(){
   const rows=[['coal','煤',n.coal,amt(COAL_G*e/1000,'克')],['water','水',n.water,amt(WATER_L*e/1000,'升')],['gas','天然气',n.gas,amt(GAS_L*e/1000,'升')]];
   if(!$('use').children.length)for(const[k,nm]of rows){const d=document.createElement('dt');d.textContent=nm;d.style.setProperty('--c',RES[k].split(' ')[0]);$('use').append(d,document.createElement('dd'),document.createElement('dd'))}
   rows.forEach((r,i)=>{$('use').children[i*3+1].textContent=(r[2]?'−':'')+r[2]+' 块';$('use').children[i*3+2].textContent=r[3]});
+  const est=`1 块 = 煤 ${num(PER.coal*K)} 克 / 水 ${num(PER.water*K*1000)} 毫升 / 气 ${num(PER.gas*K)} 升`;if($('unit').textContent!==est)$('unit').textContent=est;
   $('fillbtn').disabled=!e;$('play2').hidden=!window.mossWindow||!!live;
   $('play').textContent=$('play2').textContent=playing?'暂停':done>=turns.length?'重播':'播放';
   const key=[done,phase].join();if(key===uiKey)return;uiKey=key;
@@ -326,10 +341,10 @@ function tick(now){
     if(phase==='gen'){prog=Math.min(1,t/genMs(cur()));drawForm();if(prog>=1){done++;phase='idle';t=prog=0;const end=done>=turns.length;if(end||speed===1)tell(end?`${done} 轮都做完了`:`第 ${done} 轮做完了`,end?5000:1400)}}
     else if(done>=turns.length)playing=false;
     else if(t>(done?1500:300)){phase='gen';t=prog=0}}
-  if(live){const a=plot();
+  if(live){const wet=live.shown<full();
     if(live.shown<live.goal)live.shown=calm.matches?live.goal:Math.min(live.goal,live.shown+live.rate*real);
     phase=live.busy||live.shown<live.goal?'gen':'idle';
-    if(plot()>a){filled=fillShown=0;tell(`第 ${a+1} 块地的水用完了`,4000)}}
+    if(wet&&live.shown>=full())tell('水库见底了',5000)}
   if(fillShown!==filled)fillShown=calm.matches?filled:fillShown<filled?Math.min(filled,fillShown+Math.max(used(),1)*real/2600):filled;
   acc+=real;if(acc>=110){acc=0;if(live||playing||phase!=='gen'){beat++;if(!calm.matches)shim=beat>>4;land.step();pet.step()}draw();ui()} // 每秒约 9 格，像素动画的节奏
   requestAnimationFrame(tick);
@@ -375,13 +390,16 @@ if(window.mossWindow){const desk=mossWindow;
   addEventListener('contextmenu',e=>{e.preventDefault();desk.menu({live:!!live,playing,done,total:turns.length,speed,open})});
   let got=null,demo=false;
   const zero=()=>{playing=false;phase='idle';done=0;t=prog=0;filled=fillShown=0;speed=1;$('speed').textContent='1×';still()};
-  const take=u=>{got=u;if(demo)return;const goal=wh(u.usage),first=!live||live.day!==u.day;
+  const take=u=>{got=u;if(demo)return;const goal=wh(u.usage),first=!live||live.day!==u.day,dawn=live&&first;
     if(first){zero();live={shown:goal,turns:u.turns}} // 刚打开或过了午夜：直接到现在的量，不重播
+    // 刻度：有锁定的就用；没有就按最近的日子定一次，交给外面存起来
+    let s=u.scale,fresh=false;if(!s&&u.days.length>=3){const d=u.days.map(wh).sort((a,b)=>a-b),m=d.length>>1,typical=d.length%2?d[m]:(d[m-1]+d[m])/2;if(typical>0){s={k:pick(typical),typical};fresh=true;desk.scale(s)}}
+    const k0=K;K=s?s.k:1;live.typical=s?s.typical:0;
     const ended=u.turns>live.turns;Object.assign(live,{found:u.found,day:u.day,goal,busy:u.busy,last:u.last,turns:u.turns});
-    live.rate=Math.max(0,goal-live.shown)/4000;if(ended)tell('这一轮做完了',2500);if(first)refresh()};
+    live.rate=Math.max(0,goal-live.shown)/4000;if(ended)tell('这一轮做完了',2500);if(fresh)tell('水库按你的用量定好了',5000);else if(dawn)tell('新的一天',4000);if(first||K!==k0)refresh()};
   desk.onUsage(take);
-  const source=()=>{demo=!demo;live=null;zero();if(demo){playing=true;refresh()}else if(got)take(got)};
-  desk.onDo(w=>w==='source'?source():w==='toggle'?toggle(!open):$(w==='speed'?'speed':'play').click());
+  const source=()=>{demo=!demo;live=null;K=1;zero();if(demo){playing=true;refresh()}else if(got)take(got)};
+  desk.onDo(w=>w==='source'?source():w==='few'?tell('记录还不到三天，先不改',4000):w==='toggle'?toggle(!open):$(w==='speed'?'speed':'play').click());
 }
 resize();requestAnimationFrame(n=>{last=n;tick(n)});
 </script>
