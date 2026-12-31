@@ -57,24 +57,24 @@ const S={
  goog:['Google，2025','https://arxiv.org/abs/2508.15734v1'],mit:['MIT Technology Review','https://www.technologyreview.com/2025/08/21/1122288/google.gemini.ai.energy/'],
  iea:['国际能源署，数据中心供电','https://www.iea.org/reports/energy-and-ai/energy-supply-for-ai'],iea25:['国际能源署，2025 年用电','https://iea.org/news/data-centre-electricity-use-surged-in-2025-even-with-tightening-bottlenecks-driving-a-scramble-for-solutions'],
  sp:['S&P Global','https://www.spglobal.com/energy/en/news-research/latest-news/electric-power/111926-ai-boom-set-to-double-data-center-power-demand-by-2030-iea'],eia:['美国能源信息署','https://www.eia.gov/tools/faqs/faq.php?id=667'],
- itif:['ITIF，转引劳伦斯伯克利实验室','https://itif.org/publications/2026/07/01/the-data-center-water-problem-is-soluble/'],fpa:['Foreign Policy Analytics，转引国际能源署','https://fpanalytics.foreignpolicy.com/wp-content/uploads/sites/5/2025/10/FPA-JCDREAM-October-2025-Part-2-final.pdf'],
- ewaste:['IEEE Spectrum','https://spectrum.ieee.org/e-waste-2669544726'],wri:['世界资源研究所','https://www.wri.org/insights/us-data-center-growth-impacts'],nv:['Nvidia，HGX H100 碳足迹','https://images.nvidia.com/aem-dam/Solutions/documents/HGX-H100-PCF-Summary.pdf'],
- gp:['绿色和平','https://www.greenpeace.org/eastasia/press/68006/artificial-intelligence-supply-chain-threatens-climate-progress-in-east-asia/'],mis:['Mistral','https://mistral.ai/news/our-contribution-to-a-global-environmental-standard-for-ai'],couch:['Simon Couch','https://www.simonpcouch.com/blog/2026-01-20-cc-impact/']};
+ itif:['劳伦斯伯克利国家实验室，2024','https://eta-publications.lbl.gov/sites/default/files/2024-12/us_data_center_energy_usage_report_lbnl-2001637.pdf'],fpa:['Foreign Policy Analytics，转引国际能源署','https://fpanalytics.foreignpolicy.com/wp-content/uploads/sites/5/2025/10/FPA-JCDREAM-October-2025-Part-2-final.pdf'],
+ ewaste:['Nature Computational Science，2024','https://www.nature.com/articles/s43588-024-00712-6'],wri:['世界资源研究所','https://www.wri.org/insights/us-data-center-growth-impacts'],nv:['Nvidia，HGX H100 碳足迹','https://images.nvidia.com/aem-dam/Solutions/documents/HGX-H100-PCF-Summary.pdf'],
+ gp:['绿色和平','https://www.greenpeace.org/eastasia/press/68006/artificial-intelligence-supply-chain-threatens-climate-progress-in-east-asia/'],mis:['Mistral','https://mistral.ai/news/our-contribution-to-a-global-environmental-standard-for-ai'],couch:['Simon Couch','https://simonpcouch.com/blog/2026-01-20-cc-impact/']};
 // id: [x,y,w,h,标题,小字,说明,要点,来源]
 const N={
  req:[380,50,180,54,'你的一次请求','','你能看见的只有这一步。',['一次文字请求的用电很小：Google 公布的中位数约 0.24 Wh。','编程 agent 一次会话会调用模型几十次，用电高得多。'],['goog','couch']],
- calc:[345,160,250,54,'计算量','模型大小 × token × 调用次数','决定一次请求轻重的，是这三样相乘。',['问一句天气，和让 agent 改一整个项目，不是同一个量级。','公开的单 token 能耗都是第三方估算，彼此差距很大。'],['couch']],
- dc:[320,280,300,130,'机房','','电不只花在 AI 芯片上。以 Google Gemini 为例：',['AI 芯片约 57%（用总量减去其他三项得出）','CPU 和内存 25%','待命的备用机器 10%','冷却和供电损耗 8%'],['mit','goog']],
+ calc:[345,160,250,54,'计算量','模型大小 × token × 调用次数','决定一次请求轻重的，是这三样相乘。',['问一句天气，和让 agent 改一整个项目，不是同一个量级。','公开的单 token 能耗都是第三方估算，不确定范围约为上下各 2 倍。'],['couch']],
+ dc:[320,280,300,130,'机房','','电不只花在 AI 芯片上。以 Google Gemini 为例：',['AI 芯片 58%','CPU 和内存 25%','待命的备用机器 10%','冷却和供电损耗 8%'],['mit','goog']],
  plant:[110,490,180,60,'发电','','电只是中间环节。真正被消耗的，是电背后的燃料和水。',['全球数据中心的实际供电，约 60% 来自煤和天然气。','美国以天然气为主，超过 40%；中国煤电接近 70%。','所以用电量相同，地点不同，代价也不同。'],['sp','iea']],
- air:[60,50,200,54,'大气','碳排放','烧掉的煤和天然气最后到了这里。',['Google 估算一次中位数文字请求约 0.03 克二氧化碳当量，计入了它采购的清洁电力。','Mistral 估算一次 400 token 的回答约 1.14 克。两者统计范围不同，不能直接比较。'],['goog','mis']],
- res:[60,250,150,54,'附近居民','污染、电费','使用者和承担代价的人，往往不是同一群人。',['美国孟菲斯的 xAI 机房计划日常使用 30 多台燃气轮机。','机房附近的居民还可能面对更高的电费和用水压力。'],['wri']],
- mfg:[740,300,200,90,'制造与建造','芯片、服务器、机房','在你发出请求之前，这部分已经发生了。',['一块 HGX H100 主板出厂前约排放 1,312 千克二氧化碳当量。','台湾 AI 芯片制造的用电，2024 年一年增加约 3.5 倍。'],['nv','gp']],
- waste:[1000,490,150,60,'电子垃圾','','硬件更新很快，旧机器会成为垃圾。',['生成式 AI 到 2030 年累计可能产生 120 万到 500 万吨电子垃圾，取决于普及速度。','作者说明这是初步的粗略估计。'],['ewaste']],
+ air:[60,50,200,54,'大气','碳排放','烧掉的煤和天然气最后到了这里。',['Google 估算一次中位数文字请求约 0.03 克二氧化碳当量，计入了它采购的清洁电力。','Mistral 估算一次 400 token 的回答约 1.14 克。Mistral 还计入了制造服务器等上游影响，不能直接比较。'],['goog','mis']],
+ res:[60,250,150,54,'附近居民','污染、电费','使用者和承担代价的人，往往不是同一群人。',['美国孟菲斯的 xAI 机房正在安装 30 多台日常使用的燃气轮机。','在美国大西洋中部，已有证据表明为数据中心新建能源设施推高了电价。'],['wri']],
+ mfg:[740,300,200,90,'制造与建造','芯片、服务器、机房','在你发出请求之前，这部分已经发生了。',['一块含 8 个 GPU 的 HGX H100 主板，出厂前约排放 1,312 千克二氧化碳当量。','全球 AI 芯片制造的用电，2023 到 2024 年增加超过 350%。'],['nv','gp']],
+ waste:[1000,490,150,60,'电子垃圾','','硬件更新很快，旧机器会成为垃圾。',['生成式 AI 在 2020–2030 年累计可能产生 120 万到 500 万吨电子垃圾，取决于普及速度。','研究的重点是大语言模型。'],['ewaste']],
  save:[740,160,200,54,'单次更省电、更便宜','','效率提高本身是好事，但总量没有因此下降。',['单个 AI 任务的能耗，近年每年至少降低一个数量级。','2025 年，AI 数据中心的用电仍增长了约 50%。'],['iea25']],
  more:[740,50,200,54,'用得更多','更多人、更多 agent','省下来的电，被更多、更重的用法吃掉了。',['国际能源署指出，AI agent 这类高能耗用法正在增加。','预计数据中心用电从 2025 年的 485 TWh 增至 2030 年的 950 TWh。'],['iea25']],
- fuel:[60,640,330,146,'燃料','每次使用都在烧，烧掉就没了','适合画成被挖走的岩层。',['按美国的发电结构，每度电约烧掉 0.1 千克煤和 84 升天然气（由单位燃料用量推算）。','原型里模拟的 20 轮对话：约 14–200 克煤、11–170 升天然气。'],['eia','iea']],
- water:[420,640,270,146,'水','每次使用都在耗，看当地缺不缺','适合画成下降的地下水位。',['在美国，发电耗水约是机房直接用水的 12 倍。','原型里模拟的 20 轮对话：约 0.6–10 升，绝大部分用在发电。','各家算法差很多：一次回答，Google 算出 0.26 毫升，Mistral 算出 45 毫升。'],['itif','goog','mis']],
- mine:[720,640,430,146,'矿物','开工前就挖好了，由所有使用者分摊','适合画成早就存在的旧矿坑，你只占其中一小份。',['到 2030 年，数据中心可能占全球铜需求的约 2%、稀土 3%、镓最多 11%。','目前没有可靠办法把它精确分摊到一次请求上。'],['fpa']]};
+ fuel:[60,640,330,146,'燃料','每次使用都在烧，烧掉就没了','适合画成被挖走的岩层。',['按美国的发电结构，每度电约烧掉 0.1 千克煤和 84 升天然气（由单位燃料用量推算）。','原型里模拟的 20 轮对话：约 7–27 克煤、6–22 升天然气。'],['eia','iea']],
+ water:[420,640,270,146,'水','每次使用都在耗，看当地缺不缺','适合画成下降的地下水位。',['在美国，发电耗水约是机房直接用水的 12 倍。','原型里模拟的 20 轮对话：约 0.3–1.3 升，绝大部分用在发电。','统计范围不同，数字就差很多：Google 的 0.26 毫升只算机房冷却，Mistral 的 45 毫升还计入制造等上游。'],['itif','goog','mis']],
+ mine:[720,640,430,146,'矿物','开工前就挖好了，由所有使用者分摊','适合画成早就存在的旧矿坑，你只占其中一小份。',['到 2030 年，数据中心可能使全球铜需求增加约 2%、稀土 3%、镓最多 11%。','目前没有可靠办法把它精确分摊到一次请求上。'],['fpa']]};
 // [从,到,类型,路径,标签,x,y,对齐,线宽]
 const E=[
  ['req','calc','flow','M470,104V160'],['calc','dc','flow','M470,214V280'],
@@ -112,8 +112,8 @@ for(const id in N){const [x,y,w,h,t,s]=N[id],g=el('g',{class:'node',tabindex:0,r
   const deep=['fuel','water','mine'].includes(id);
   el('rect',{x,y,width:w,height:h,class:'box'},g);
   if(deep){strata(id,g,N[id]);el('rect',{x,y,width:w,height:h,class:'box',style:'fill:none'},g);const pw=Math.max(110,s.length*14+26);el('rect',{x:cx-pw/2,y:y+43,width:pw,height:60,fill:'#fcfcfb',stroke:'#121212'},g);el('text',{x:cx,y:y+67,'text-anchor':'middle',class:'t'},g,t);el('text',{x:cx,y:y+90,'text-anchor':'middle',class:'n'},g,s)}
-  else if(id==='dc'){el('text',{x:cx,y:y+30,'text-anchor':'middle',class:'t'},g,t);let X=x+20;for(const [p,f] of [[57,'url(#p-chip)'],[25,'url(#p-cpu)'],[10,'url(#p-idle)'],[8,'#fcfcfb']]){el('rect',{x:X,y:y+48,width:p*2.6,height:28,fill:f,stroke:'#121212'},g);X+=p*2.6}
-    el('text',{x:x+20+74,y:y+98,'text-anchor':'middle',class:'n'},g,'AI 芯片 57%');el('text',{x:x+280,y:y+98,'text-anchor':'end',class:'n'},g,'其他 43%');el('text',{x:cx,y:y+119,'text-anchor':'middle',class:'n'},g,'用电分配，以 Gemini 为例')}
+  else if(id==='dc'){el('text',{x:cx,y:y+30,'text-anchor':'middle',class:'t'},g,t);let X=x+20;for(const [p,f] of [[58,'url(#p-chip)'],[25,'url(#p-cpu)'],[10,'url(#p-idle)'],[7,'#fcfcfb']]){el('rect',{x:X,y:y+48,width:p*2.6,height:28,fill:f,stroke:'#121212'},g);X+=p*2.6}
+    el('text',{x:x+20+74,y:y+98,'text-anchor':'middle',class:'n'},g,'AI 芯片 58%');el('text',{x:x+280,y:y+98,'text-anchor':'end',class:'n'},g,'其他 42%');el('text',{x:cx,y:y+119,'text-anchor':'middle',class:'n'},g,'用电分配，以 Gemini 为例')}
   else{const m=y+h/2;el('text',{x:cx,y:s?m-4:m+6,'text-anchor':'middle',class:'t'},g,t);if(s)el('text',{x:cx,y:m+18,'text-anchor':'middle',class:'n'},g,s)}
   g.onclick=()=>pick(sel===id?null:id);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();g.onclick()}}}
 for(const k in K){const b=document.createElement('button');b.dataset.k=k;b.innerHTML=K[k][2]+K[k][0];b.onclick=()=>pick(sel===k?null:k);$('filters').append(b)}
@@ -126,7 +126,7 @@ function pick(v){
   if(N[v]){const [,,,,t,,p,li,src]=N[v];add('h2',t);add('p',p);const u=add('ul','');li.forEach(x=>{const l=document.createElement('li');l.textContent=x;u.append(l)});
     const q=add('p','来源：','src');src.forEach((s,i)=>{if(i)q.append('；');const a=document.createElement('a');[a.textContent,a.href]=S[s];a.target='_blank';a.rel='noopener';q.append(a)})}
   else if(K[v]){add('h2',K[v][0]);add('p',K[v][1])}
-  else{add('h2','怎么看');add('p','地面以上是使用和建造，地面以下是真正被取走的东西。点任意一处，看它连着什么。');add('p','电没有画在地下，因为它只是中间环节：真正消耗的是发电用的燃料和水。');add('p','数字来自公开资料的搜索摘要，尚未逐篇核对原文。各家统计范围不同，适合看数量级，不适合互相比较。','src')}
+  else{add('h2','怎么看');add('p','地面以上是使用和建造，地面以下是真正被取走的东西。点任意一处，看它连着什么。');add('p','电没有画在地下，因为它只是中间环节：真正消耗的是发电用的燃料和水。');{const w=add('p','数字已对照原文，国际能源署、美国能源信息署和 S&P 的几条除外（未能打开原文）。逐条引文见','src'),a=document.createElement('a');a.href='evidence.html';a.textContent='证据表';w.append(a,'。')}}
 }
 addEventListener('keydown',e=>{if(e.key==='Escape')pick(null)});pick(null);
 </script>

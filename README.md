@@ -37,12 +37,13 @@
 
 Anthropic 没有公布能耗数据，这里用的是第三方估算，只适合看数量级。
 
-- **下限**：每百万 token，输入 390 Wh、读缓存 39 Wh、输出 1950 Wh（[Simon Couch](https://www.simonpcouch.com/blog/2026-01-20-cc-impact/)）；写缓存 490 Wh（[arXiv 2611.01358](https://arxiv.org/pdf/2611.01358) 的外推下限）。这些数字假设能耗与价格成正比。
-- **上限**：下限 × 15。两份估算的 Claude Code 会话中位数分别约为 41 Wh 和 0.6 kWh（[Skeptical Science](https://skepticalscience.com/print.php?n=6600)），相差约 15 倍。这是粗略做法，不是统计意义上的置信区间。
+- **系数**：每百万 token，输入 390 Wh、读缓存 39 Wh、写缓存 490 Wh、输出 1950 Wh（[Simon Couch](https://simonpcouch.com/blog/2026-01-20-cc-impact/)）。假设能耗与价格成正比，作者自称取的是偏高值，并说"I have no idea if these are reasonable guesses"。
+- **区间**：上述结果的 0.5–2 倍。依据是[另一位作者](https://skepticalscience.com/print.php?n=6600)用三种方法计算同一批用量后的结论："uncertain, by a factor of ~2 in either direction"。
+- **更正**：早期版本把上限设为 15 倍，是误把两次大小不同的会话当成了估算误差。
 - **不区分模型大小**：没有可靠依据，所以模型只影响颗粒，不影响能耗。
-- **比例尺**：地下全深固定为 2.15 kWh，即一次烘干衣服的测试值（[The Gadgeteer](https://the-gadgeteer.com/2026/12/03/how-much-electricity-does-a-clothes-dryer-use/) 转引 ENERGY STAR）。
+- **比例尺**：地下全深固定为 2.15 kWh，即 ENERGY STAR 认证机型烘干一次衣服的测试值，普通机型更高（[The Gadgeteer](https://the-gadgeteer.com/2026/12/03/how-much-electricity-does-a-clothes-dryer-use/) 转引 ENERGY STAR）。
 
-以上来源读的是搜索摘要，尚未逐篇核对原文。
+所有数字的原文引文和核对结果见 `evidence.html`。
 
 ## 关系图
 
