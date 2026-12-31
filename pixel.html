@@ -127,7 +127,9 @@ const hs=(i,j,k)=>{let n=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul
 const GASC=[],WATC=[],COAC=[];
 for(let x=13;x<S-1;x++)for(let y=0;y<6;y++){const h=Math.round(4.4*Math.sqrt(Math.max(0,1-((x-22)/9)**2)));for(let k=0;k<h;k++)GASC.push([x,y,3+k])}
 GASC.sort((a,b)=>a[2]-b[2]||b[0]-a[0]||a[1]-b[1]);
-for(let z=17;z>=13;z--)for(let x=14;x<30;x++)for(let y=12;y>=0;y--)WATC.push([x,y,z]); // 从取水口一侧开始少
+for(let z=17;z>=13;z--){const a=[];for(let x=14;x<30;x++)for(let y=0;y<13;y++)a.push([x,y,z,Math.hypot(x-14,y-12)+hs(x,y,z)*2.2]);a.sort((p,q)=>p[3]-q[3]);for(const c of a)WATC.push(c.slice(0,3))} // 从取水口向外，一层层少
+// 煤上面的土，按挖开的先后：从上往下，每级从中间向外
+const DIGC=[];for(let z=TOP-1;z>12;z--){const k=z-12,a=[];for(let x=0;x<2+k;x++)for(let y=11-k;y<15+k;y++)a.push([x,y,z,Math.hypot(x,y-12.5)+hs(x,y,z)*1.6]);a.sort((p,q)=>p[3]-q[3]);for(const c of a)DIGC.push(c.slice(0,3))}
 for(let x=0;x<2;x++)for(let y=11;y<15;y++)COAC.push([x,y,12]);
 // 材料走的路，按先后排列
 const PATH={coal:[],water:[[13,12,18],[12,12,18]],gas:[],power:[]};
@@ -141,18 +143,37 @@ const base=new Uint8Array(S*S*Z);
  for(const k of['water','gas','power'])for(const c of PATH[k])p(...c,'duct');p(8,12,18,'duct');
  for(let x=9;x<12;x++)for(let y=11;y<14;y++)for(let z=0;z<3;z++)p(x,y,TOP+z,'wall');p(10,12,TOP+3,'wall');p(10,12,TOP+4,'wall');
  for(let x=7;x<12;x++)for(let y=20;y<25;y++)for(let z=0;z<2;z++)p(x,y,TOP+z,'wall')}
-// 挖到第几级（0–6）。挖穿六级土才碰到煤；回填从坑底往上
-const digLevel=e=>e<=0?0:Math.min(6,1+Math.floor(e/FIRST*5.999));
+// 挖穿所有的土才碰到煤；回填从最后挖的那块开始
+const dugN=e=>Math.min(DIGC.length,Math.round(DIGC.length*e/FIRST));
 const refill=e=>e>0?Math.min(1,fillShown/e):0;
+let beat=0,grass=0; // 回填的土里，草已经长到第几块
+/* 一次生成的先后：取料 → 送到电厂 → 冒汽 → 送电 → 机房逐排亮起；停下时按同样的顺序走空 */
+const SPD={coal:1,water:1,gas:4,power:1},head={},tail={};for(const k in PATH)head[k]=tail[k]=0;
+let since=0,lit=0,duty=2,movers=[];
+function flow(step){
+  const on=phase==='gen',n=need(used());
+  if(on){since+=step;duty=Math.max(1,Math.min(4,Math.round(cur().usage.output_tokens/1000)))} else since=0; // 生成得越多，送得越密
+  for(const k in PATH){const go=on&&(k!=='power'||since>4);
+    if(go){if(tail[k])head[k]=tail[k]=0;head[k]+=SPD[k]*step}
+    else if(head[k]){tail[k]+=SPD[k]*step;if(tail[k]>=PATH[k].length)head[k]=tail[k]=0}}
+  lit=Math.max(0,Math.min(5,lit+(on?since>9?step:0:-step)));
+  // 水块从水面被提起，漂向取水口
+  if(on&&n.water&&n.water<WATC.length&&movers.length<2+duty*2&&beat%Math.max(1,5-duty)===0){const c=WATC[n.water-1];movers.push([c[0],c[1],c[2]+1])}
+  movers=movers.filter(m=>{for(let i=0;i<Math.min(8,step);i++){if(m[0]>14)m[0]--;if(m[1]<12)m[1]++;else if(m[0]===14){if(m[2]>=18)return false;m[2]++}}return true});
+  const back=Math.round(refill(used())*dugN(used()));grass=grass>back||calm.matches?back:Math.min(back,grass+Math.ceil(DIGC.length/40));
+}
 const v=new Uint8Array(S*S*Z);
-function build(e,beat){
-  v.set(base);const n=need(e),dig=digLevel(e),back=Math.round(refill(e)*dig);
+function build(e){
+  v.set(base);const n=need(e),dug=dugN(e),open=dug-Math.round(refill(e)*dug),back=dug-open;
   for(let i=0;i<n.gas;i++)v[id(...GASC[i])]=M.void;for(let i=0;i<n.water;i++)v[id(...WATC[i])]=0;
-  for(let i=0;i<Math.min(n.coal,COAC.length);i++)v[id(...COAC[i])]=back?M.void:0;
-  for(let l=0;l<dig-back;l++){const z=TOP-1-l,k=z-12;for(let x=0;x<2+k;x++)for(let y=11-k;y<15+k;y++)v[id(x,y,z)]=0}
-  if(back&&back<dig){const z=TOP-1-(dig-back),k=z-12;for(let x=0;x<2+k;x++)for(let y=11-k;y<15+k;y++)v[id(x,y,z)]=M.ground} // 填到哪一级，草就长在哪一级
-  if(beat>=0){for(const k in PATH){if(k==='coal'&&(n.coal<1||back))continue;const P=PATH[k];P.forEach((c,i)=>{if(calm.matches||((beat-i)%5+5)%5<2)v[id(...c)]=M[k]})}
-    for(let x=7;x<12;x++)for(let y=20;y<25;y++)v[id(x,y,TOP+1)]=M.power}
+  for(let i=0;i<open;i++)v[id(...DIGC[i])]=0;
+  for(let i=dug-1;i>=open;i--){const c=DIGC[i],q=id(...c);v[q]=c[2]<TOP-1&&v[q+S*S]||dug-i>grass?M.soil:M.ground} // 露天的回填土，过一会儿长出草
+  for(let i=0;i<Math.min(n.coal,COAC.length);i++){const q=id(...COAC[i]);v[q]=v[q+S*S]?M.void:0}
+  for(const k in PATH){if(k==='coal'&&(n.coal<1||back))continue;const P=PATH[k];
+    if(calm.matches){if(phase==='gen')for(const c of P)v[id(...c)]=M[k];continue}
+    for(let i=tail[k];i<Math.min(head[k],P.length);i++)if((((head[k]-i)%6)+6)%6<duty)v[id(...P[i])]=M[k]}
+  for(const m of movers){const q=id(...m);if(!v[q])v[q]=M.water}
+  const rows=calm.matches?phase==='gen'?5:0:Math.floor(lit);for(let x=7;x<12;x++)for(let y=20;y<20+rows;y++)v[id(x,y,TOP+1)]=M.power;
   return n;
 }
 
@@ -171,7 +192,8 @@ const hm=new Uint8Array(PW*PH),hf=new Uint8Array(PW*PH),hc=new Int32Array(PW*PH)
 const at=(x,y,z)=>x<0||y<0||z<BZ||x>=S||y>=S||z>=Z?0:v[id(x,y,z)];
 const set=(i,c)=>{const j=i*4;im.data[j]=c[0];im.data[j+1]=c[1];im.data[j+2]=c[2];im.data[j+3]=255};
 const WHOLE=new Uint8Array(NAMES.length);for(const k of['coal','water','gas','power'])WHOLE[M[k]]=1;
-function render(lit){
+let shim=0;
+function render(){
   im.data.fill(0);hm.fill(0);
   for(let py=0;py<PH;py++)for(let px=0;px<PW;px++){
     const X=(px+.5-ox)/U,Y=-(py+.5-oy);let x=Math.max(0,X),y=Math.max(0,-X),z=(Y-(x+y)*2)/H5;if(x>=S||y>=S||z<BZ)continue;
@@ -183,13 +205,13 @@ function render(lit){
     const f=hf[i],q=hc[i],a=q%S,b=(q/S|0)%S,c=q/(S*S)|0,px=i%PW,py=i/PW|0,dx=px-ox-(a-b)*U,ax=dx<0?-dx-1:dx,sh=Math.ceil((ax+.5)/2-.5),raw=oy-1-py-(a+b)*2-c*H5,dy=f?raw-sh:raw-H5;
     const h=hs(a,b,c),mid=ax===1||ax===2,rd=raw-1,up=i-PW,dn=i+PW;let k=f;
     if(f===0){const edge=hm[up]&&!hf[up]&&hc[up]!==q;
-      if(m===M.water){if(h>.9&&dy===2&&ax<(h>.96?3:2))k=5}
+      if(m===M.water){const h=hs(a,b,c*31+shim);if(h>.9&&dy===2&&ax<(h>.96?3:2))k=5}
       else if(WHOLE[m]&&edge)k=3;else if(m===M.ground&&h>.95&&dy===1&&ax<1)k=3;
       if(hm[dn]&&hf[dn]&&(hc[dn]/(S*S)|0)<=c)k=5;if(hm[up]&&hf[up]&&(hc[up]/(S*S)|0)===c+1)k=4;
     }else if(WHOLE[m]){if(dy>=H5-1||ax===U-1&&m!==M.power)k=3}
     else if(m===M.soil){const w=h*97%1;if(mid&&rd===Math.floor(h*4))k=w<.3?4:w>.92?5:k}
     else if(m===M.rock){if(h>.95&&mid&&rd===2)k=4}
-    else if(m===M.wall&&c<TOP+2&&b>=20&&f===1&&mid&&(dy===2||dy===3)){set(i,lit?Q[M.power][1]:Q[M.wall][4]);continue}
+    else if(m===M.wall&&c<TOP+2&&b>=20&&f===1&&mid&&(dy===2||dy===3)){set(i,b-20<lit&&hs(a,b,c+(beat>>2)*7)>.25?Q[M.power][1]:Q[M.wall][4]);continue}
     set(i,Q[m][k])}
   for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const i=y*PW+x,m=hm[i];if(!m)continue;let e=0;for(const n of[i+PW,i-1,i+1]){const o=hm[n];if(o&&hd[i]-hd[n]>(o===M.wall&&m!==M.wall&&m!==M.power?.9:3.4))e=1}if(e)set(i,Q[m][4])}
   const a=(x,y)=>x>=0&&y>=0&&x<PW&&y<PH&&hm[y*PW+x];
@@ -198,18 +220,20 @@ function render(lit){
 /* 蒸汽：圆团从烟囱口升起，越高越小 */
 let puffs=[];const sx=ox-2*U,sy=oy-22*2-(TOP+5)*H5-1;
 function moveSteam(on,k){
-  if(on&&(!puffs.length||puffs[puffs.length-1].y<-8))puffs.push({y:0,s:Math.random()*6});
+  if(on&&(!puffs.length||puffs[puffs.length-1].y<-12+duty))puffs.push({y:0,s:Math.random()*6,r:.75+duty*.1}); // 用得多，汽就大
   puffs=puffs.filter(p=>(p.y-=1.5*k)>-58);
 }
 function drawSteam(){
-  if(!puffs.length)return;const B=puffs.map(p=>{const h=-p.y/58;return[sx+Math.sin(p.s)*3.2*Math.min(1,h*4)+h*9,sy+p.y,h<.3?4+h*9:6.7*(1-(h-.3)/.75)]});
+  if(!puffs.length)return;const B=puffs.map(p=>{const h=-p.y/58;return[sx+Math.sin(p.s)*3.2*Math.min(1,h*4)+h*9,sy+p.y,h<.3?4+h*9:6.7*(1-(h-.3)/.75)].map((q,i)=>i===2?q*p.r:q)});
   const inn=(x,y)=>{for(const b of B)if((x+.5-b[0])**2+(y+.5-b[1])**2<b[2]**2)return true;return false};
   for(let y=Math.max(1,sy-68|0);y<sy+3;y++)for(let x=sx-14|0;x<sx+26;x++){if(!inn(x,y))continue;set(y*PW+x,!inn(x+1,y)||!inn(x-1,y)||!inn(x,y+1)||!inn(x,y-1)?STEAM[0]:!inn(x+1,y+2)?STEAM[1]:STEAM[2])}
 }
-let beat=0,drawn='';
+let drawn='';
 function draw(force){
-  const e=used(),on=phase==='gen',n=need(e),key=[n.coal,n.water,n.gas,digLevel(e),Math.round(refill(e)*digLevel(e)),on,on?beat:0,puffs.length?beat:0].join();
-  if(key===drawn&&!force)return;drawn=key;build(e,on?beat:-1);render(on);drawSteam();lg.putImageData(im,0,0);
+  const e=used(),n=need(e),live=phase==='gen'||lit>0||puffs.length||movers.length||Object.values(head).some(Boolean);
+  if(!calm.matches)shim=beat>>4; // 水面很慢地闪
+  const key=[n.coal,n.water,n.gas,dugN(e),Math.round(refill(e)*dugN(e)),grass,phase,shim,live&&!calm.matches?beat:0].join();
+  if(key===drawn&&!force)return;drawn=key;build(e);render();drawSteam();lg.putImageData(im,0,0);
   g.imageSmoothingEnabled=false;g.clearRect(0,0,cv.width,cv.height);g.drawImage(low,0,0,cv.width,cv.height);
 }
 
@@ -230,12 +254,12 @@ function drawForm(){
 /* ---------- 文字 ---------- */
 const amt=(v,u)=>(v>=100?Math.round(v):v>=10?v.toFixed(1):v.toFixed(2))+' '+u;
 function speak(e,n){
-  const f=refill(e),dig=digLevel(e);
+  const f=refill(e),dig=dugN(e);
   if(!e)return'一块还没动过的地。按播放，开始创作。';
   if(filled&&f>=.99)return`土填回去了，草也长回来了。少掉的 ${n.coal+n.water+n.gas} 块没有回来。`;
   if(filled&&fillShown<filled-.01)return'土正在一级级填回去。';
   if(done>=turns.length)return`这个项目用掉了水库里 ${Math.round(n.water/WATC.length*100)}% 的水。`;
-  if(n.coal<1)return dig<6?'正在挖开土层，还没碰到煤。':'土挖穿了，下面就是煤。';
+  if(n.coal<1)return dig<DIGC.length?'正在挖开土层，还没碰到煤。':'土挖穿了，下面就是煤。';
   if(phase==='gen')return'煤、水和气正在送往电厂，电送进机房。';
   return'机房停了，用掉的留在这里。';
 }
@@ -262,13 +286,14 @@ function tick(now){
     else if(done>=turns.length)playing=false;
     else if(t>(done?1500:300)){phase='gen';t=prog=0}}
   if(fillShown!==filled)fillShown=calm.matches?filled:fillShown<filled?Math.min(filled,fillShown+Math.max(used(),1)*real/2600):filled;
-  acc+=real;if(acc>=110){acc=0;if(playing||phase!=='gen'){beat++;if(!calm.matches)moveSteam(phase==='gen',1)}draw();ui()} // 每秒约 9 格，像素动画的节奏
+  acc+=real;if(acc>=110){acc=0;if(playing||phase!=='gen'){beat++;flow(speed);if(!calm.matches)moveSteam(phase==='gen'&&since>3,1)}draw();ui()} // 每秒约 9 格，像素动画的节奏
   requestAnimationFrame(tick);
 }
-$('play').onclick=()=>{if(!playing&&done>=turns.length){done=0;filled=fillShown=0;phase='idle';t=prog=0;puffs=[]}playing=!playing;refresh()};
+const still=()=>{puffs=[];movers=[];lit=since=grass=0;for(const k in PATH)head[k]=tail[k]=0;if(calm.matches)flow(99)};
+$('play').onclick=()=>{if(!playing&&done>=turns.length){done=0;filled=fillShown=0;phase='idle';t=prog=0;still()}playing=!playing;refresh()};
 $('speed').onclick=e=>{speed={1:4,4:12,12:1}[speed];e.target.textContent=speed+'×'};
 $('seek').max=turns.length;
-$('seek').oninput=e=>{done=+e.target.value;phase='idle';t=prog=0;puffs=[];filled=fillShown=Math.min(filled,used());refresh()};
+$('seek').oninput=e=>{done=+e.target.value;phase='idle';t=prog=0;still();filled=fillShown=Math.min(filled,used());refresh()};
 const toggleFill=o=>{$('fillbox').hidden=!o;$('fillbtn').setAttribute('aria-expanded',o)};
 $('fillbtn').onclick=()=>toggleFill($('fillbox').hidden);
 addEventListener('keydown',e=>{if(e.key==='Escape')toggleFill(false)});
