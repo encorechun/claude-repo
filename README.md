@@ -57,8 +57,10 @@ Anthropic 没有公布能耗数据，这里用的是第三方估算，只适合�
 - 支持环境项目的回填
 - 超过一次烘干量的大项目如何表现
 
-### 英文版（用于附录）
+### 附录（中英文各一套）
 
-- `appendix-en.pdf`：可直接附上的成品，包含关系图、图注、引文表、推算过程和参考文献。
-- `map-en.svg`：矢量关系图，可放进排版软件。
-- `map-en.html`、`references-en.html`：网页版。
+- `appendix-en.pdf`、`appendix-zh.pdf`：成品，包含关系图、图注、引文表、推算过程和参考文献（Harvard 格式）。
+- `map-en.svg`、`map-zh.svg`：矢量关系图，字体为 Helvetica。
+- `map-en.html`、`map.html`：可点击的网页版关系图。
+- `references-en.html`、`references-zh.html`：网页版引文与参考文献。
+- `evidence.html`：核对记录，保留了改正过的错误，不用于附录。
