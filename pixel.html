@@ -48,6 +48,10 @@ input[type=range]{accent-color:var(--ink)}
 #fillbox{padding:8px 12px 10px;border-top:2px solid var(--ink);font-size:13px}
 #fillbox p{margin:0 0 7px;color:var(--soft);line-height:1.5}#fillbox>button{width:100%;text-align:left;margin-bottom:7px}
 #fillbox form{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#fillbox input{width:52px;border:1px solid var(--line);background:#fff;padding:1px 4px}#fillbox form button{padding:1px 9px}
+/* 桌面悬浮窗里：只留地块，背景透明 */
+.desk,.desk body{background:transparent;overflow:hidden}.desk #work{display:none}.desk body{display:block;user-select:none}
+.desk #side{position:fixed;right:0;bottom:0;padding:0!important;min-width:0;justify-items:end}
+.desk #core{max-height:100dvh}.desk #cv,.desk #mini{cursor:grab}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#work{height:auto;min-height:0}#stage{display:none}#desk{grid-template-columns:1fr}#side{padding:8px;justify-self:center;justify-items:center}#log{border:0;padding:14px}#bar{padding:8px 12px;gap:8px}}
 </style>
 </head>
@@ -76,7 +80,7 @@ input[type=range]{accent-color:var(--ink)}
     <button id="dry">这次衣服晾干，没用烘干机</button>
     <form id="off">关掉 <input id="w" type="number" min="1" max="5000" value="10" required aria-label="瓦数"> W 电器 <input id="h" type="number" min="0.5" max="24" step="0.5" value="5" required aria-label="小时"> 小时 <button>记下</button></form>
   </div>
-  <div id="foot"><button id="fillbtn" aria-expanded="false">复绿</button><button id="size">放大</button><button id="fold">收起</button></div>
+  <div id="foot"><button id="fillbtn" aria-expanded="false">复绿</button><button id="size">放大</button><button id="play2" hidden>播放</button><button id="fold">收起</button></div>
 </aside></div>
 <script>
 'use strict';
@@ -258,7 +262,9 @@ function draw(force){
 const still=()=>{puffs=[];movers=[];lit=since=0;for(const k in PATH)head[k]=tail[k]=0};
 const step=()=>{flow(speed);if(!calm.matches)moveSteam(phase==='gen'&&since>3)};
 const size=k=>{cv.width=PW*k;cv.height=PH*k};
-return{draw,step,still,size,low,PW,PH,caps:[COAC.length,WATC.length,GASC.length]};
+// 屏幕上的这一点有没有画东西
+const hit=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*PW|0,y=(e.clientY-b.top)/b.height*PH|0;return x>=0&&y>=0&&x<PW&&y<PH&&im.data[(y*PW+x)*4+3]>0};
+return{draw,step,still,size,hit,low,PW,PH,caps:[COAC.length,WATC.length,GASC.length]};
 }
 const land=Land(BIG,$('cv')),pet=Land(MINI,$('mcv'));
 let open=false; // 平时收起
@@ -296,7 +302,7 @@ function ui(){
   if(!$('use').children.length)for(const[k,nm]of rows){const d=document.createElement('dt');d.textContent=nm;d.style.setProperty('--c',RES[k].split(' ')[0]);$('use').append(d,document.createElement('dd'),document.createElement('dd'))}
   rows.forEach((r,i)=>{$('use').children[i*3+1].textContent=(r[2]?'−':'')+r[2]+' 块';$('use').children[i*3+2].textContent=r[3]});
   $('fillbtn').disabled=!e;
-  $('play').textContent=playing?'暂停':done>=turns.length?'重播':'播放';
+  $('play').textContent=$('play2').textContent=playing?'暂停':done>=turns.length?'重播':'播放';
   const key=[done,phase].join();if(key===uiKey)return;uiKey=key;
   const log=$('log');log.textContent='';turns.slice(0,done+(cur()?1:0)).forEach((x,i)=>{const d=document.createElement('div');d.className='turn'+(i<done-1?' old':'');const a=document.createElement('p'),b=document.createElement('p');a.textContent=x.ask;b.className='ai';b.textContent=i===done?'正在生成…':x.ans;d.append(a,b);log.append(d)});
   log.scrollTop=log.scrollHeight;$('seek').value=done;$('count').textContent=`${done} / ${turns.length} 轮`;
@@ -340,6 +346,22 @@ let big=false;
 function resize(){const d=devicePixelRatio||1,s=Math.max(1,Math.round(d)),k=big?Math.max(s+1,Math.round(d*1.5)):s,css=(n,v)=>document.documentElement.style.setProperty(n,v+'px');
   land.size(k);pet.size(s);css('--core',land.PW*k/d);css('--mini',pet.PW*s/d);$('size').textContent=big?'缩小':'放大';refresh()}
 $('size').onclick=()=>{big=!big;resize()};addEventListener('resize',resize);
+/* 桌面悬浮窗（desktop/）：拖动、点击穿透、右键菜单。在浏览器里打开时这段不运行 */
+if(window.mossWindow){const desk=mossWindow;
+  document.documentElement.classList.add('desk');$('play2').hidden=false;$('play2').onclick=()=>$('play').click();
+  let from=null,moved=false,thru=null;
+  const fit=()=>open?desk.size($('core').offsetWidth,$('core').scrollHeight+4):desk.size(Math.max(240,$('mini').offsetWidth),$('mini').offsetHeight+20);
+  new ResizeObserver(fit).observe($('side'));
+  const pass=v=>{if(v!==thru)desk.through(thru=v)};
+  for(const el of[$('mini'),$('cv')]){
+    el.addEventListener('pointerdown',e=>{if(e.button)return;from=[e.screenX,e.screenY];moved=false;el.setPointerCapture(e.pointerId)});
+    el.addEventListener('pointermove',e=>{if(from&&!moved&&Math.hypot(e.screenX-from[0],e.screenY-from[1])>4){moved=true;hush();desk.drag(true)}});
+    for(const n of['pointerup','pointercancel'])el.addEventListener(n,()=>{if(moved)desk.drag(false);from=null});
+    el.addEventListener('click',e=>{if(moved){moved=false;e.stopImmediatePropagation()}},true)}
+  addEventListener('mousemove',e=>{if(!from)pass(!open&&!pet.hit(e))}); // 透明的地方点得到后面的窗口
+  addEventListener('contextmenu',e=>{e.preventDefault();desk.menu({playing,done,total:turns.length,speed,open})});
+  desk.onDo(w=>w==='toggle'?toggle(!open):$(w==='speed'?'speed':'play').click());
+}
 resize();requestAnimationFrame(n=>{last=n;tick(n)});
 </script>
 </body>

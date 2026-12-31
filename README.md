@@ -94,3 +94,15 @@ Anthropic 没有公布能耗数据，这里用的是第三方估算，只适合�
 - **20 轮对话**：约 132 Wh，合煤 106 块、水 1291 块、天然气 222 块。实际可能是一半到两倍。
 - **不是数据**：煤层、水库和气层原来有多大，坑的形状，蒸汽和管道里方块的速度，都是为了画面设定的。
 - **像素**：固定色板，斜线一律横 2 格、竖 1 格，规则参考 [obelisk.js](https://github.com/nosir/obelisk.js) 和 [three.js 的像素通道](https://threejs.org/docs/pages/RenderPixelatedPass.html)，没有使用它们的代码。地块只按屏幕像素的整数倍放大，保证像素不糊。
+
+### 桌面悬浮窗（`desktop/`）
+
+用 Electron 把 `pixel.html` 放进一个透明、无框、始终在最前面的窗口。需要先装 [Node.js](https://nodejs.org) 22.12 或更新的版本，然后：
+
+```bash
+cd desktop
+npm install
+npm start
+```
+
+第一次启动会下载 Electron，要等一会儿。拖动地块可以移动，点一下展开，右键有播放、速度、放回右下角和退出。位置会记住。透明的部分点得到后面的窗口（Linux 除外）。数据仍是模拟的，窗口不联网，也不读取电脑上的文件。

@@ -1,0 +1,9 @@
+// 页面能用的只有这几件事，碰不到系统的其他部分
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('mossWindow', {
+  size: (w, h) => ipcRenderer.send('size', w, h),
+  drag: on => ipcRenderer.send('drag', on),
+  through: on => ipcRenderer.send('through', on),
+  menu: state => ipcRenderer.send('menu', state),
+  onDo: fn => ipcRenderer.on('do', (_e, what) => fn(what)),
+});
