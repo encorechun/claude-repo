@@ -1,7 +1,7 @@
-// 苔地的桌面悬浮窗：透明、无框、始终在最前面。画面和逻辑都在 ../pixel.html
+// 苔地的桌面悬浮窗：透明、无框、始终在最前面。画面和逻辑都在 pixel.html
 const { app, BrowserWindow, Menu, ipcMain, screen } = require('electron');
 const path = require('path'), fs = require('fs');
-const PAGE = path.join(__dirname, '..', 'pixel.html');
+const PAGE = [path.join(__dirname, 'pixel.html'), path.join(__dirname, '..', 'pixel.html')].find(p => fs.existsSync(p)); // 打包后在旁边，开发时在上一层
 const SAVE = () => path.join(app.getPath('userData'), 'place.json');
 let win, drag = null;
 
@@ -28,7 +28,7 @@ function endDrag() { if (!drag) return; clearInterval(drag); drag = null; const 
 function create() {
   win = new BrowserWindow({
     width: 240, height: 176, show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
-    maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, title: '苔地',
+    maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, acceptFirstMouse: true, title: '苔地',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   });
   win.setAlwaysOnTop(true, 'floating');
@@ -74,6 +74,6 @@ ipcMain.on('menu', (e, s) => {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.whenReady().then(() => { create(); screen.on('display-metrics-changed', () => { if (win) { const c = loadCorner(), b = win.getBounds(); place(c.x, c.y, b.width, b.height); } }); });
-  app.on('activate', () => { if (!win) create(); });
+  app.on('activate', () => { if (!win) create(); else win.showInactive(); });
   app.on('window-all-closed', () => app.quit());
 }

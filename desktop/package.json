@@ -6,9 +6,11 @@
   "description": "桌面角落里的一块地，显示 AI 用掉的煤、水和天然气",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "pack:mac": "node pack-mac.mjs"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "electron": "^45.8.3"
   }
 }
